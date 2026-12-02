@@ -27,7 +27,7 @@ from mcp_key_rotator.errors import ConfigError
 class ClientTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
-        self.home = Path(self.temporary.name)
+        self.home = Path(self.temporary.name).resolve()
 
     def tearDown(self) -> None:
         self.temporary.cleanup()

@@ -163,6 +163,7 @@ class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
             )
 
             app.query_one("#key-envs", Input).value = "VALID_KEY"
+            await pilot.pause()
             await pilot.click("#next")
             self.assertEqual(app.step, 3)
             await pilot.click("#back")

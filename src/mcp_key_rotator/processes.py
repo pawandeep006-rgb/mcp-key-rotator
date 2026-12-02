@@ -25,7 +25,7 @@ class TreeController:
         if not self.enabled:
             return {}
         if os.name == "nt":
-            return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+            return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)}
         return {"start_new_session": True}
 
     def attach(self, process: asyncio.subprocess.Process) -> None:
