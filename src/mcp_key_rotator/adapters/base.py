@@ -56,8 +56,7 @@ def extract_envelope(message: Mapping[str, Any]) -> ErrorEnvelope | None:
                     texts.append(str(block.get("text", "")))
         if result.get("structuredContent") is not None:
             texts.append(json.dumps(result["structuredContent"], default=str))
-        return ErrorEnvelope(code=None, message="
-".join(texts))
+        return ErrorEnvelope(code=None, message="\n".join(texts))
     return None
 
 
@@ -99,16 +98,16 @@ class ProviderAdapter:
             if any(pattern.search(text) for pattern in self.patterns.get(kind, ())):
                 return Classification(FailureKind(kind))
         monthly_limit = re.search(
-            r"monthly.*(?:quota|limit|credits?)", text, re.I
+            r"\bmonthly\b.*\b(?:quota|limit|credits?)\b", text, re.I
         )
         exhausted = re.search(
-            r"(?:exceeded|exhausted|used up|reached)", text, re.I
+            r"\b(?:exceeded|exhausted|used up|reached)\b", text, re.I
         )
         if monthly_limit and exhausted:
             return Classification(FailureKind.QUOTA_EXHAUSTED)
-        if re.search(r"(?:invalid|incorrect).*(?:api[- ]?key|token)", text, re.I):
+        if re.search(r"\b(?:invalid|incorrect)\b.*\b(?:api[- ]?key|token)\b", text, re.I):
             return Classification(FailureKind.INVALID)
-        if re.search(r"(?:rate limit|too many requests)", text, re.I):
+        if re.search(r"\b(?:rate limit|too many requests)\b", text, re.I):
             return Classification(FailureKind.RATE_LIMITED)
         return None
 

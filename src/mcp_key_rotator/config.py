@@ -21,8 +21,8 @@ from .models import (
     Settings,
 )
 
-_ENV_REFERENCE = re.compile(r"^${([A-Za-z_][A-Za-z0-9_]*)}$")
-_ENV_INTERPOLATION = re.compile(r"${([A-Za-z_][A-Za-z0-9_]*)}")
+_ENV_REFERENCE = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
+_ENV_INTERPOLATION = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _PATTERN_KINDS = {
