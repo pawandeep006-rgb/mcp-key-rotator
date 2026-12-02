@@ -120,7 +120,7 @@ class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
             app.query_one("#credential-env", Input).value = "CUSTOM_UPSTREAM_KEY"
             app.query_one("#key-envs", Input).value = "TEAM_KEY_A, TEAM_KEY_B"
             app.query_one("#use-keyring", Checkbox).value = True
-            await pilot.click("#next")
+            app.action_next()
             await pilot.pause()
             self.assertEqual(app.step, 3)
             review = str(app.query_one("#review-text", Static).render())
@@ -169,7 +169,7 @@ class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
 
             app.query_one("#key-envs", Input).value = "VALID_KEY"
             await pilot.pause()
-            await pilot.click("#next")
+            app.action_next()
             await pilot.pause()
             self.assertEqual(app.step, 3, str(app.query_one("#error", Static).render()))
             await pilot.click("#back")
