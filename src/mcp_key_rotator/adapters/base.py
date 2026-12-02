@@ -64,6 +64,7 @@ class ProviderAdapter:
     """Provider-specific classification and optional on-demand quota inspection."""
 
     name = "generic"
+    api_version = 1
     supports_quota_check = False
 
     def __init__(self, patterns: Mapping[str, tuple[str, ...]] | None = None):
@@ -97,12 +98,8 @@ class ProviderAdapter:
         ):
             if any(pattern.search(text) for pattern in self.patterns.get(kind, ())):
                 return Classification(FailureKind(kind))
-        monthly_limit = re.search(
-            r"\bmonthly\b.*\b(?:quota|limit|credits?)\b", text, re.I
-        )
-        exhausted = re.search(
-            r"\b(?:exceeded|exhausted|used up|reached)\b", text, re.I
-        )
+        monthly_limit = re.search(r"\bmonthly\b.*\b(?:quota|limit|credits?)\b", text, re.I)
+        exhausted = re.search(r"\b(?:exceeded|exhausted|used up|reached)\b", text, re.I)
         if monthly_limit and exhausted:
             return Classification(FailureKind.QUOTA_EXHAUSTED)
         if re.search(r"\b(?:invalid|incorrect)\b.*\b(?:api[- ]?key|token)\b", text, re.I):
@@ -143,7 +140,7 @@ class ProviderAdapter:
             headers={
                 "Authorization": f"Bearer {secret}",
                 "Accept": "application/json",
-                "User-Agent": "mcp-key-rotator/0.1",
+                "User-Agent": "mcp-key-rotator/0.2",
             },
         )
         try:

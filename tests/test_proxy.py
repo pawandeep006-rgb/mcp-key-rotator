@@ -25,11 +25,11 @@ class ProxyIntegrationTests(unittest.TestCase):
         self.config_path = root / "config.yaml"
         self.db = root / "state.db"
         data = {
-            "settings": {"state_path": str(self.db)},
+            "version": 2,
             "providers": {
                 "mock": {
                     "strategy": "round_robin",
-                    "injection": {"env": "TEST_API_KEY"},
+                    "credential_env": "TEST_API_KEY",
                     "keys": [
                         {"name": "one", "env": "MOCK_KEY_1"},
                         {"name": "two", "env": "MOCK_KEY_2"},
@@ -43,7 +43,10 @@ class ProxyIntegrationTests(unittest.TestCase):
         }
         self.config_path.write_text(yaml.safe_dump(data), encoding="utf-8")
         self.environment = dict(
-            os.environ, MOCK_KEY_1="test-secret-one", MOCK_KEY_2="test-secret-two"
+            os.environ,
+            MOCK_KEY_1="test-secret-one",
+            MOCK_KEY_2="test-secret-two",
+            MKR_STATE_PATH=str(self.db),
         )
         source = str(Path(__file__).parents[1] / "src")
         existing_path = self.environment.get("PYTHONPATH", "")
@@ -79,12 +82,14 @@ class ProxyIntegrationTests(unittest.TestCase):
         }
 
     def test_proxy_pins_key_redacts_stderr_and_marks_quota(self) -> None:
-        result = self.run_proxy([
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
-            self.call(2),
-            self.call(3),
-            self.call(4, "quota"),
-        ])
+        result = self.run_proxy(
+            [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                self.call(2),
+                self.call(3),
+                self.call(4, "quota"),
+            ]
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         messages = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual(messages[1]["result"]["content"][0]["text"], "test-secret-one")
@@ -108,11 +113,13 @@ class ProxyIntegrationTests(unittest.TestCase):
         self.assertEqual(view.reason, FailureKind.RATE_LIMITED.value)
 
     def test_large_messages_and_stderr_continue_without_data_loss(self) -> None:
-        result = self.run_proxy([
-            self.call(1, "large"),
-            self.call(2, "stderr"),
-            self.call(3),
-        ])
+        result = self.run_proxy(
+            [
+                self.call(1, "large"),
+                self.call(2, "stderr"),
+                self.call(3),
+            ]
+        )
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         messages = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual(len(messages[0]["result"]["content"][0]["text"]), 2_000_000)
@@ -134,6 +141,53 @@ class ProxyIntegrationTests(unittest.TestCase):
         result = self.run_proxy([self.call(1)])
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertNotIn("test-secret-one", result.stderr)
+
+    @staticmethod
+    def process_running(pid: int) -> bool:
+        if os.name == "nt":
+            import ctypes
+
+            kernel = ctypes.windll.kernel32
+            kernel.OpenProcess.restype = ctypes.c_void_p
+            handle = kernel.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+            if not handle:
+                return False
+            running = kernel.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT
+            kernel.CloseHandle(handle)
+            return running
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+
+    def test_process_tree_cleans_descendant_after_early_parent_exit(self) -> None:
+        pid_file = Path(self.temp.name) / "descendant.pid"
+        self.set_server_env("MOCK_DESCENDANT_PID_FILE", str(pid_file))
+        self.set_server_env("MOCK_EXIT_EARLY", "1")
+        data = yaml.safe_load(self.config_path.read_text(encoding="utf-8"))
+        data["providers"]["mock"]["server"]["cleanup_tree"] = True
+        self.config_path.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+        result = self.run_proxy([])
+        self.assertEqual(result.returncode, 3, result.stderr)
+        descendant = int(pid_file.read_text(encoding="utf-8"))
+        deadline = time.monotonic() + 5
+        while self.process_running(descendant) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if self.process_running(descendant):
+            if os.name == "nt":
+                taskkill = (
+                    Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32/taskkill.exe"
+                )
+                subprocess.run(
+                    [str(taskkill), "/PID", str(descendant), "/F"],
+                    capture_output=True,
+                    check=False,
+                )
+            else:
+                os.kill(descendant, 9)
+            self.fail("descendant survived opt-in process-tree cleanup")
 
     def test_all_exhausted_returns_json_rpc_error(self) -> None:
         config = load_config(self.config_path, self.environment)

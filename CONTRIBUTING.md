@@ -19,7 +19,7 @@ unless explicitly enabled and should use read-only endpoints where possible.
 ## Design constraints
 
 - Keep provider rules in adapters, not selection/state/proxy code.
-- Preserve one pinned credential for the entire upstream stdio process.
+- Preserve one pinned credential for the entire stdio process or upstream HTTP session.
 - Never automatically replay a paid or non-idempotent operation on another key.
 - Do not classify all 429 responses as monthly exhaustion.
 - Do not scan successful tool output for quota errors.
@@ -30,8 +30,9 @@ unless explicitly enabled and should use read-only endpoints where possible.
 
 ## Provider adapters
 
-Built-ins live in `src/mcp_key_rotator/adapters/builtin.py`. External packages can register a
-`ProviderAdapter` subclass through the `mcp_key_rotator.adapters` entry-point group:
+Built-ins live in `src/mcp_key_rotator/adapters/builtin.py` and `search.py`. External packages
+can register a `ProviderAdapter` subclass through the `mcp_key_rotator.adapters` entry-point
+group and should run the offline mixin in `mcp_key_rotator.adapters.testing`:
 
 ```toml
 [project.entry-points."mcp_key_rotator.adapters"]

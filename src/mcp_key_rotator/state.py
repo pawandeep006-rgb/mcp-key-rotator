@@ -77,9 +77,7 @@ class StateStore:
                     connection.execute("PRAGMA journal_mode = WAL")
                 connection.executescript(_SCHEMA)
                 connection.execute("BEGIN IMMEDIATE")
-                columns = {
-                    row[1] for row in connection.execute("PRAGMA table_info(key_state)")
-                }
+                columns = {row[1] for row in connection.execute("PRAGMA table_info(key_state)")}
                 if "reset_source" not in columns:
                     connection.execute("ALTER TABLE key_state ADD COLUMN reset_source TEXT")
                 connection.execute("COMMIT")
@@ -354,9 +352,7 @@ class StateStore:
                 ),
             )
 
-    def record_success(
-        self, provider: ProviderConfig, key_name: str, now: datetime
-    ) -> None:
+    def record_success(self, provider: ProviderConfig, key_name: str, now: datetime) -> None:
         with self._write() as connection:
             self._sync_provider(connection, provider, now)
             self._require_key(connection, provider, key_name)
@@ -370,9 +366,7 @@ class StateStore:
                 (now_text, now_text, provider.name, key_name),
             )
 
-    def reset(
-        self, provider: ProviderConfig, key_name: str | None, now: datetime
-    ) -> int:
+    def reset(self, provider: ProviderConfig, key_name: str | None, now: datetime) -> int:
         with self._write() as connection:
             self._sync_provider(connection, provider, now)
             if key_name is not None:

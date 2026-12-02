@@ -6,6 +6,7 @@ import asyncio
 import json
 import sys
 import threading
+import time
 from collections.abc import AsyncIterator
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -14,8 +15,10 @@ from typing import Any, BinaryIO
 from .adapters import ProviderAdapter, extract_envelope, get_adapter
 from .errors import ConfigError, NoEligibleKeysError
 from .models import FailureKind, SelectedKey
+from .processes import TreeController
 from .registry import KeyRegistry
 from .security import SecretRedactor, child_environment
+from .telemetry import Telemetry
 
 
 async def _write(stream: BinaryIO, data: bytes) -> None:
@@ -78,6 +81,7 @@ class StdioProxy:
         self.registry = registry
         self.adapter = get_adapter(self.provider) if adapter is None else adapter
         self.redactor = SecretRedactor(key.value for key in self.provider.keys)
+        self.telemetry = Telemetry.from_environment(tuple(key.value for key in self.provider.keys))
         self._request_methods: dict[str, str] = {}
 
     def _log(self, message: str) -> None:
@@ -95,6 +99,8 @@ class StdioProxy:
         server = self.provider.server
         environment = child_environment(server, self.provider.credential_env, selected.value)
         self.adapter.inject(environment, self.provider.credential_env, selected.value)
+        tree = TreeController(server.cleanup_tree)
+        started = time.monotonic()
         process = await asyncio.create_subprocess_exec(
             server.command,
             *server.args,
@@ -103,6 +109,16 @@ class StdioProxy:
             stderr=asyncio.subprocess.PIPE,
             env=environment,
             cwd=server.cwd,
+            **tree.launch_options(),
+        )
+        tree.attach(process)
+        reason = "upstream_exit"
+        self.telemetry.emit(
+            "session_start",
+            provider=self.provider.name,
+            key=selected.name,
+            session=selected.session_id,
+            transport="stdio",
         )
         self._log(
             f"provider={self.provider.name} session={selected.session_id} "
@@ -117,6 +133,7 @@ class StdioProxy:
                 {client_task, output_task}, return_when=asyncio.FIRST_COMPLETED
             )
             if client_task in done and client_task.exception() is None:
+                reason = "client_eof"
                 # Let the child consume EOF and flush final responses, but do not
                 # wait forever for a broken child or an inherited stdout pipe.
                 if process.stdin is not None:
@@ -125,13 +142,15 @@ class StdioProxy:
                 try:
                     await asyncio.wait_for(asyncio.shield(output_task), timeout=2)
                 except TimeoutError:
-                    await self._stop_process(process)
+                    reason = "response_drain_timeout"
+                    await self._stop_process(process, tree)
             else:
+                reason = "upstream_exit" if output_task in done else "client_error"
                 if output_task in done:
                     output_task.result()
                 else:
                     client_task.result()
-                await self._stop_process(process)
+                await self._stop_process(process, tree)
             with suppress(TimeoutError):
                 await asyncio.wait_for(error_task, timeout=2)
         finally:
@@ -139,7 +158,18 @@ class StdioProxy:
                 if not task.done():
                     task.cancel()
             await asyncio.gather(client_task, output_task, error_task, return_exceptions=True)
-            await self._stop_process(process)
+            await self._stop_process(process, tree)
+            tree.close()
+            self.telemetry.emit(
+                "session_exit",
+                provider=self.provider.name,
+                key=selected.name,
+                session=selected.session_id,
+                transport="stdio",
+                returncode=process.returncode,
+                duration_ms=round((time.monotonic() - started) * 1000),
+                reason=reason,
+            )
         return process.returncode or 0
 
     async def _client_to_server(
@@ -201,6 +231,13 @@ class StdioProxy:
         except Exception:
             self._log("warning: failed to persist a response observation")
             return
+        self.telemetry.emit(
+            "classification",
+            provider=self.provider.name,
+            key=selected.name,
+            session=selected.session_id,
+            classification=classification.kind.value,
+        )
         self._log(
             f"provider={self.provider.name} key={selected.name} "
             f"observed={classification.kind.value}"
@@ -248,32 +285,40 @@ class StdioProxy:
         return 1
 
     @staticmethod
-    async def _stop_process(process: asyncio.subprocess.Process) -> None:
-        if process.returncode is not None:
-            return
-        if process.stdin is not None:
-            with suppress(BrokenPipeError, ProcessLookupError):
-                process.stdin.close()
-        try:
-            await asyncio.wait_for(process.wait(), timeout=2)
-            return
-        except TimeoutError:
-            pass
-        try:
-            process.terminate()
-            await asyncio.wait_for(process.wait(), timeout=2)
-        except (ProcessLookupError, TimeoutError):
-            pass
+    async def _stop_process(
+        process: asyncio.subprocess.Process, tree: TreeController | None = None
+    ) -> None:
         if process.returncode is None:
-            with suppress(ProcessLookupError):
-                process.kill()
+            if process.stdin is not None:
+                with suppress(BrokenPipeError, ProcessLookupError):
+                    process.stdin.close()
+            try:
+                await asyncio.wait_for(process.wait(), timeout=2)
+            except TimeoutError:
+                try:
+                    if tree is None:
+                        process.terminate()
+                    else:
+                        tree.terminate(process)
+                    await asyncio.wait_for(process.wait(), timeout=2)
+                except (ProcessLookupError, TimeoutError):
+                    pass
+        # A group can outlive its leader, and a descendant can ignore the first
+        # SIGTERM. Force-cleanup the owned group/job even after the parent exits.
+        if tree is not None and tree.enabled:
+            tree.terminate(process, force=True)
+        if process.returncode is None:
+            if tree is None:
+                with suppress(ProcessLookupError):
+                    process.kill()
+            else:
+                tree.terminate(process, force=True)
             await process.wait()
 
 
 def describe_session(selected: SelectedKey) -> str:
     """Safe session metadata for diagnostics, deliberately excluding the credential."""
 
-    return (
-        f"{selected.provider}/{selected.name} at "
-        + datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    return f"{selected.provider}/{selected.name} at " + datetime.now(UTC).isoformat().replace(
+        "+00:00", "Z"
     )

@@ -1,30 +1,11 @@
-settings:
-  state_path: .mcp-key-rotator/state.db
-
+version: 2
 providers:
   github:
-    strategy: round_robin
-    adapter: github
-    injection:
-      env: GITHUB_PERSONAL_ACCESS_TOKEN
     keys:
-      - name: github_key_1
-        env: GITHUB_TOKEN_1
-      - name: github_key_2
-        env: GITHUB_TOKEN_2
-    quota:
-      # GitHub REST limits are temporary windows, not monthly key quotas.
-      cooldown_seconds: 60
+      - env: GITHUB_TOKEN_1
+      - env: GITHUB_TOKEN_2
+    # The adapter and GITHUB_PERSONAL_ACCESS_TOKEN injection name are inferred.
+    # Install the official GitHub MCP server separately and pin its release.
     server:
-      command: docker
-      args:
-        - run
-        - -i
-        - --rm
-        - -e
-        - GITHUB_PERSONAL_ACCESS_TOKEN
-        - ghcr.io/github/github-mcp-server
-      env:
-        GITHUB_TOOLSETS: default,repos,issues
-      # Add host-specific variables if required:
-      # inherit_env: [DOCKER_HOST, DOCKER_CONFIG]
+      command: github-mcp-server
+      args: [stdio]

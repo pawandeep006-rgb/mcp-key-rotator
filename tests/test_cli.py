@@ -15,14 +15,23 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / "config.yaml"
-            config.write_text(yaml.safe_dump({
-                "settings": {"state_path": str(root / "state.db")},
-                "providers": {"demo": {
-                    "injection": {"env": "DEMO_API_KEY"},
-                    "keys": [{"name": "one", "env": "DEMO_KEY"}],
-                }},
-            }), encoding="utf-8")
-            environment = dict(os.environ, DEMO_KEY="very-secret-value")
+            config.write_text(
+                yaml.safe_dump(
+                    {
+                        "version": 2,
+                        "providers": {
+                            "demo": {
+                                "credential_env": "DEMO_API_KEY",
+                                "keys": [{"name": "one", "env": "DEMO_KEY"}],
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            environment = dict(
+                os.environ, DEMO_KEY="very-secret-value", MKR_STATE_PATH=str(root / "state.db")
+            )
             environment["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
             result = subprocess.run(
                 [sys.executable, "-m", "mcp_key_rotator", "-c", str(config), "status", "--json"],
@@ -40,14 +49,24 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / "config.yaml"
-            config.write_text(yaml.safe_dump({
-                "providers": {"demo": {
-                    "adapter": "not-installed",
-                    "injection": {"env": "DEMO_API_KEY"},
-                    "keys": [{"name": "one", "env": "DEMO_KEY"}],
-                }},
-            }), encoding="utf-8")
-            environment = dict(os.environ, DEMO_KEY="very-secret-value")
+            config.write_text(
+                yaml.safe_dump(
+                    {
+                        "version": 2,
+                        "providers": {
+                            "demo": {
+                                "adapter": "not-installed",
+                                "credential_env": "DEMO_API_KEY",
+                                "keys": [{"name": "one", "env": "DEMO_KEY"}],
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            environment = dict(
+                os.environ, DEMO_KEY="very-secret-value", MKR_STATE_PATH=str(root / "state.db")
+            )
             environment["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
             result = subprocess.run(
                 [sys.executable, "-m", "mcp_key_rotator", "-c", str(config), "validate"],
@@ -65,14 +84,23 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config = root / "config.yaml"
-            config.write_text(yaml.safe_dump({
-                "settings": {"state_path": str(root / "state.db")},
-                "providers": {"demo": {
-                    "injection": {"env": "DEMO_API_KEY"},
-                    "keys": [{"name": "one", "env": "DEMO_KEY"}],
-                }},
-            }), encoding="utf-8")
-            environment = dict(os.environ, DEMO_KEY="very-secret-value")
+            config.write_text(
+                yaml.safe_dump(
+                    {
+                        "version": 2,
+                        "providers": {
+                            "demo": {
+                                "credential_env": "DEMO_API_KEY",
+                                "keys": [{"name": "one", "env": "DEMO_KEY"}],
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            environment = dict(
+                os.environ, DEMO_KEY="very-secret-value", MKR_STATE_PATH=str(root / "state.db")
+            )
             environment["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
             result = subprocess.run(
                 [sys.executable, "-m", "mcp_key_rotator", "-c", str(config), "check", "demo"],

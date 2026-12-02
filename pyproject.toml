@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-key-rotator"
-version = "0.1.0"
-description = "Provider-agnostic API-key rotation and quota management for stdio MCP servers"
+version = "0.2.0"
+description = "Guided provider-agnostic API-key rotation for stdio and HTTP MCP servers"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -19,15 +19,23 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Security",
 ]
 dependencies = [
   "PyYAML>=6.0,<7",
+  "httpx>=0.28,<1",
+  "keyring>=25,<26",
+  "platformdirs>=4,<5",
+  "starlette>=0.47,<1",
+  "textual>=3,<9",
+  "tomli-w>=1.2,<2",
+  "uvicorn>=0.35,<1",
   "tzdata>=2024.1; platform_system == 'Windows'",
 ]
 
 [project.optional-dependencies]
-dev = ["ruff>=0.8,<1"]
+dev = ["build>=1.2,<2", "ruff>=0.8,<1"]
 
 [project.scripts]
 mcp-key-rotator = "mcp_key_rotator.cli:main"

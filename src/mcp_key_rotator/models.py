@@ -39,6 +39,7 @@ class KeyConfig:
     name: str
     value: str = field(repr=False)
     env_name: str = field(repr=False)
+    source: str = "env"
 
     @property
     def fingerprint(self) -> str:
@@ -49,11 +50,16 @@ class KeyConfig:
 
 @dataclass(frozen=True, slots=True)
 class ServerConfig:
-    command: str
+    command: str = ""
     args: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
     cwd: Path | None = None
     inherit_env: tuple[str, ...] = ()
+    transport: str = "stdio"
+    url: str | None = None
+    credential_header: str = "Authorization"
+    credential_scheme: str = "Bearer"
+    cleanup_tree: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,8 +86,6 @@ class ProviderConfig:
 @dataclass(frozen=True, slots=True)
 class Settings:
     state_path: Path
-    timezone: str = "UTC"
-    reset_day: int = 1
 
 
 @dataclass(frozen=True, slots=True)

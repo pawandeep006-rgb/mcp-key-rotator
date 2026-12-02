@@ -76,9 +76,10 @@ class SelectionTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as pool:
             selected = list(pool.map(select_one, range(30)))
         self.assertEqual(len(selected), 30)
-        self.assertEqual({name: selected.count(name) for name in set(selected)}, {
-            "key_1": 10, "key_2": 10, "key_3": 10
-        })
+        self.assertEqual(
+            {name: selected.count(name) for name in set(selected)},
+            {"key_1": 10, "key_2": 10, "key_3": 10},
+        )
 
     def test_exhausted_key_is_excluded_until_monthly_reset(self) -> None:
         registry = self.registry()
@@ -255,9 +256,7 @@ class SelectionTests(unittest.TestCase):
             stores = list(pool.map(lambda _: StateStore(fresh), range(16)))
         self.assertEqual(len(stores), 16)
         provider = make_provider(count=2)
-        registry = KeyRegistry(
-            make_config(fresh, provider), stores[0], clock=lambda: self.now[0]
-        )
+        registry = KeyRegistry(make_config(fresh, provider), stores[0], clock=lambda: self.now[0])
         self.assertEqual(registry.start_session("test").name, "key_1")
 
     def test_interrupted_transaction_rolls_back(self) -> None:
@@ -266,9 +265,7 @@ class SelectionTests(unittest.TestCase):
         registry.start_session("test")
         connection = sqlite3.connect(self.db, isolation_level=None)
         connection.execute("BEGIN IMMEDIATE")
-        connection.execute(
-            "UPDATE key_state SET selected_count = 999 WHERE provider = 'test'"
-        )
+        connection.execute("UPDATE key_state SET selected_count = 999 WHERE provider = 'test'")
         connection.close()  # An interrupted writer must not commit its partial transaction.
 
         view = registry.views("test")[0]

@@ -1,13 +1,15 @@
 # Provider behavior and official sources
 
-Provider rules change. Treat this document as the v0.1.0 adapter contract and consult the
+Provider rules change. Treat this document as the v0.2.0 adapter contract and consult the
 linked official documentation before relying on a new limit type. No provider behavior is
-inferred solely from an HTTP 429.
+inferred solely from an HTTP 429. All examples and tests use fake credentials; normal
+verification makes no provider calls.
 
 ## GitHub
 
-The local official GitHub MCP server accepts a PAT as `GITHUB_PERSONAL_ACCESS_TOKEN`. The
-example launches the official `ghcr.io/github/github-mcp-server` container through stdio.
+The local official GitHub MCP server accepts a PAT as `GITHUB_PERSONAL_ACCESS_TOKEN`. Install
+and pin the official server separately; the example uses its `stdio` command. Guided setup can
+also discover an existing launch definition without copying its environment values.
 
 GitHub REST primary limits are time windows (commonly hourly), and secondary limits are also
 temporary. They are not monthly key quotas. The adapter therefore maps documented primary
@@ -27,8 +29,8 @@ Sources:
 
 ### Setup
 
-Set `GITHUB_TOKEN_1`, `GITHUB_TOKEN_2`, and optionally `GITHUB_TOKEN_3`, then use
-`examples/github.yaml`. Docker must be running. If Docker needs nonstandard configuration,
+Export `GITHUB_TOKEN_1` and `GITHUB_TOKEN_2`, install the server, then run `mkr setup` or use
+`examples/github.yaml`. If a custom launch uses Docker and needs nonstandard configuration,
 add variables such as `DOCKER_HOST` or `DOCKER_CONFIG` to `server.inherit_env`.
 
 Tokens for the same user/account can share limits. Rotation cannot bypass GitHub's global,
@@ -106,12 +108,43 @@ Sources:
 The usage endpoint has its own low rate limit. Checks are manual and should not be polled
 aggressively. Keys in one organization/account can share limits and credits.
 
+## Brave Search
+
+The Brave Search adapter recognizes documented subscription-token authentication failures,
+plan/credit failures, temporary per-second rate limits, and explicit monthly quota responses.
+It uses the documented per-second reset value only for temporary rate limiting; that value is
+never reused as a monthly reset. A generic 429 remains temporary, and an explicit monthly limit
+without a documented reset has no invented deadline.
+
+There is no fabricated key-quota probe: `supports_quota_check` is false and `mkr check` reports
+that the operation is unsupported. Consult the account dashboard for plan usage.
+
+Sources:
+
+- [Rate limiting](https://api-dashboard.search.brave.com/documentation/guides/rate-limiting)
+- [Web Search API and errors](https://api-dashboard.search.brave.com/api-reference/web/search/get)
+
+## Exa
+
+The Exa adapter distinguishes invalid API keys, feature/policy denials, credit and spending
+budget failures, temporary 429 responses, and transient server errors. It recognizes documented
+machine tags/codes in failed MCP results without scanning successful tool content. Credit or
+nonresetting spending failures are `billing`, not assumed monthly quota exhaustion.
+
+Exa has no fabricated key-quota probe in this release. Use provider account usage information
+for billing and limits, and configure only documented reset semantics.
+
+Sources:
+
+- [Error codes](https://docs.exa.ai/reference/error-codes)
+- [Exa MCP server](https://docs.exa.ai/reference/exa-mcp)
+
 ## Generic providers
 
 For another provider, start with `adapter: generic` and add narrow documented patterns. Use
-`mkr mark PROVIDER KEY exhausted` when the provider dashboard confirms exhaustion and
-`mkr reset PROVIDER KEY` after its actual reset. If the provider offers a quota API, implement
-an adapter plugin instead of putting provider rules into the rotation engine.
+`mkr keys mark PROVIDER KEY exhausted` when the provider dashboard confirms exhaustion and
+`mkr keys reset PROVIDER KEY` after its actual reset. If the provider offers a quota API,
+implement an adapter plugin instead of putting provider rules into the rotation engine.
 
 A plugin must distinguish temporary, authentication, billing, and quota outcomes; preserve
 exact reset timestamps when available; avoid automatic paid retries; and redact secrets from

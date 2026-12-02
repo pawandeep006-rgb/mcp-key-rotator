@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-The project is currently alpha. Security fixes are applied to the latest `main` branch; no
-long-term support branches exist yet.
+Security fixes are applied to the latest 0.2.x release and `main`. Version 0.1.0 is retained as
+the original MVP tag but does not have a long-term support branch.
 
 ## Reporting a vulnerability
 
@@ -17,17 +17,57 @@ suggested fix if known. Never attach a real API key or state dump containing pri
 
 ## Credential handling rules
 
-- Configuration accepts environment references, not literal credentials.
-- Never commit `.env`, local YAML with private data, SQLite state, debug environment dumps, or
-  provider responses containing authorization headers.
+- Configuration accepts environment variable names or OS credential-vault references, never
+  literal key values. Do not put credentials in URLs, headers maps, command arguments, YAML,
+  client JSON/TOML/JSONC, issue reports, or AI chats.
+- Interactive vault input is hidden. Agent mode never prompts for or prints credential values.
+  Preview and cancellation do not modify the vault; apply snapshots prior entries and restores
+  them, or removes newly created entries, if setup rolls back.
+- Never commit `.env`, private local YAML, SQLite state, debug environment dumps, provider
+  responses containing authorization headers, or private telemetry files.
 - Use least-privilege keys from independent quota pools and revoke a suspected leak at the
-  provider immediately.
-- Keep the state database and its `-wal`/`-shm` files private. They contain fingerprints,
-  usage/health metadata, and key names, though not plaintext keys.
-- Treat upstream MCP servers as trusted code. The minimal child environment prevents accidental
-  inheritance of sibling keys but does not sandbox the server or its one selected credential.
-- Do not expose transport bridges or future HTTP listeners without authentication, Origin
-  validation, and loopback/network controls.
+  provider immediately. Rotating a leaked key in MCP Key Rotator is not a substitute for
+  revocation.
+- Keep state, backups, configuration, keyring databases, and telemetry readable only by the
+  owning user. Timestamped backups preserve the original file contents and permissions; manage
+  their retention according to the sensitivity of the original files.
+- Client dry-run diffs are semantic previews of generated launch fields with environment values
+  redacted; existing entry values are not rendered. `mkr config show` also redacts environment
+  values, arguments, and URLs. Review paths and generated settings before sharing output.
 
-Redaction is best effort. Exact configured values and common bearer/token headers are covered,
-but encoded or transformed secrets may not be recognizable. Review logs before sharing them.
+## Process and network boundaries
+
+- Stdio children receive a minimal environment and one selected credential. Explicitly inherited
+  variables and literal `server.env` values are administrator-controlled; never place secrets
+  in literal settings.
+- `cleanup_tree` is opt-in because process-group/job behavior can affect descendants launched by
+  an upstream server. Test it with each server before enabling.
+- Upstream HTTP URLs must use HTTPS except loopback development, cannot include user information,
+  fragments, or credential-like query parameters, and redirects are not followed by legacy
+  endpoint negotiation. Credential-like command arguments are rejected; discovery refuses to
+  migrate them into YAML.
+- Legacy HTTP+SSE POST endpoints must remain on the original scheme, host, and effective port.
+  This prevents endpoint events from redirecting credentials to another origin.
+- `mkr serve` binds only to loopback, requires a separate bearer token, checks client/Host/Origin,
+  limits request bodies, and disables access logs. It is not an Internet-facing gateway. Do not
+  expose it through a tunnel or reverse proxy without an independent security review.
+- TLS certificate verification uses `httpx` defaults. Do not disable it.
+
+## Operational safety
+
+There is no automatic request replay, cross-key retry, or stream reconnect. This avoids repeating
+non-idempotent tools or incurring duplicate cost after an ambiguous failure. The proxy does not
+implement OAuth and must not be used to bypass a server's authorization or quota policy.
+
+Telemetry is local and opt-in. It allowlists operational fields and drops request/response
+bodies, headers, successful tool content, and arbitrary metadata. Diagnostic provider checks are
+explicit and read-only where supported; ordinary setup, doctor, tests, and CI make no provider
+calls.
+
+## Release integrity
+
+CI includes secret scanning, dependency auditing, package execution, cross-platform installation,
+and Docker execution. Tagged releases build distributions and an SBOM, create GitHub build
+provenance attestations, and publish to PyPI through Trusted Publishing rather than a stored
+PyPI password. Verify the tag, release assets, and provenance when installing in a high-assurance
+environment.

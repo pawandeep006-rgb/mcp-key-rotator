@@ -8,12 +8,15 @@ from ..errors import ConfigError
 from ..models import ProviderConfig
 from .base import ProviderAdapter, extract_envelope
 from .builtin import GenericAdapter, GitHubAdapter, OpenRouterAdapter, TavilyAdapter
+from .search import BraveSearchAdapter, ExaAdapter
 
 _ADAPTERS: dict[str, type[ProviderAdapter]] = {
     "generic": GenericAdapter,
     "github": GitHubAdapter,
     "openrouter": OpenRouterAdapter,
     "tavily": TavilyAdapter,
+    "brave-search": BraveSearchAdapter,
+    "exa": ExaAdapter,
 }
 
 

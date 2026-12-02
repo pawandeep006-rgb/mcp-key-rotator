@@ -54,11 +54,15 @@ class AdapterTests(unittest.TestCase):
         monthly = adapter.classify_http(
             402,
             {},
-            {"error": {"metadata": {
-                "limit_source": "openrouter_key_limit",
-                "limit_reset": "monthly",
-                "resets_at": "2027-01-01T00:00:00Z",
-            }}},
+            {
+                "error": {
+                    "metadata": {
+                        "limit_source": "openrouter_key_limit",
+                        "limit_reset": "monthly",
+                        "resets_at": "2027-01-01T00:00:00Z",
+                    }
+                }
+            },
         )
         balance = adapter.classify_http(
             402, {}, {"error": {"metadata": {"limit_source": "openrouter_credits"}}}
@@ -76,10 +80,14 @@ class AdapterTests(unittest.TestCase):
         result = OpenRouterAdapter().classify_http(
             403,
             {},
-            {"error": {"metadata": {
-                "limit_source": "openrouter_guardrail_budget",
-                "reset_interval": "monthly",
-            }}},
+            {
+                "error": {
+                    "metadata": {
+                        "limit_source": "openrouter_guardrail_budget",
+                        "reset_interval": "monthly",
+                    }
+                }
+            },
         )
         self.assertEqual(result.kind, FailureKind.QUOTA_EXHAUSTED)
 
@@ -87,10 +95,14 @@ class AdapterTests(unittest.TestCase):
         result = OpenRouterAdapter().classify_http(
             403,
             {},
-            {"error": {"metadata": {
-                "limit_source": "openrouter_workspace_budget",
-                "resets_at": "2027-01-02T03:04:05Z",
-            }}},
+            {
+                "error": {
+                    "metadata": {
+                        "limit_source": "openrouter_workspace_budget",
+                        "resets_at": "2027-01-02T03:04:05Z",
+                    }
+                }
+            },
         )
         self.assertEqual(result.kind, FailureKind.QUOTA_EXHAUSTED)
         self.assertEqual(result.reset_at, datetime(2027, 1, 2, 3, 4, 5, tzinfo=UTC))
@@ -102,40 +114,54 @@ class AdapterTests(unittest.TestCase):
                 result = adapter.classify_http(
                     402,
                     {},
-                    {"error": {"metadata": {
-                        "limit_source": "openrouter_key_limit",
-                        "limit_reset": interval,
-                    }}},
+                    {
+                        "error": {
+                            "metadata": {
+                                "limit_source": "openrouter_key_limit",
+                                "limit_reset": interval,
+                            }
+                        }
+                    },
                 )
                 self.assertEqual(result.kind, FailureKind.QUOTA_EXHAUSTED)
                 self.assertGreater(result.reset_at, datetime.now(UTC))
 
     def test_openrouter_quota_api_response(self) -> None:
         adapter = OpenRouterAdapter()
-        adapter._get_json = lambda *_: (200, {}, {"data": {
-            "limit_remaining": 0, "limit_reset": "monthly"
-        }})
+        adapter._get_json = lambda *_: (
+            200,
+            {},
+            {"data": {"limit_remaining": 0, "limit_reset": "monthly"}},
+        )
         self.assertEqual(adapter.check_quota("secret").kind, FailureKind.QUOTA_EXHAUSTED)
 
     def test_openrouter_effective_budget_precedes_root_limit(self) -> None:
         adapter = OpenRouterAdapter()
-        adapter._get_json = lambda *_: (200, {}, {"data": {
-            "limit_remaining": 0,
-            "limit_reset": None,
-            "effective_budget": {
-                "remaining_usd": 0,
-                "resets_at": "2027-02-03T00:00:00Z",
+        adapter._get_json = lambda *_: (
+            200,
+            {},
+            {
+                "data": {
+                    "limit_remaining": 0,
+                    "limit_reset": None,
+                    "effective_budget": {
+                        "remaining_usd": 0,
+                        "resets_at": "2027-02-03T00:00:00Z",
+                    },
+                }
             },
-        }})
+        )
         result = adapter.check_quota("secret")
         self.assertEqual(result.kind, FailureKind.QUOTA_EXHAUSTED)
         self.assertEqual(result.reset_at, datetime(2027, 2, 3, tzinfo=UTC))
 
     def test_github_quota_api_response(self) -> None:
         adapter = GitHubAdapter()
-        adapter._get_json = lambda *_: (200, {}, {"resources": {"core": {
-            "remaining": 0, "reset": 2_000_000_000
-        }}})
+        adapter._get_json = lambda *_: (
+            200,
+            {},
+            {"resources": {"core": {"remaining": 0, "reset": 2_000_000_000}}},
+        )
         self.assertEqual(adapter.check_quota("secret").kind, FailureKind.RATE_LIMITED)
 
     def test_tavily_quota_api_response(self) -> None:

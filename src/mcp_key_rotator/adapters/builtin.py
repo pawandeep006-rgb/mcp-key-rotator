@@ -144,9 +144,7 @@ class TavilyAdapter(ProviderAdapter):
         self, status: int, headers: Mapping[str, str], body: Any = None
     ) -> Classification | None:
         text = str(body).lower()
-        if status == 432 or (
-            status == 403 and "usage limit" in text and "month" in text
-        ):
+        if status == 432 or (status == 403 and "usage limit" in text and "month" in text):
             return Classification(FailureKind.QUOTA_EXHAUSTED)
         if status == 433:
             return Classification(FailureKind.BILLING)

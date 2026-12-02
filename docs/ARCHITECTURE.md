@@ -2,146 +2,133 @@
 
 ## Design goals
 
-MCP Key Rotator is a supervisor, not an MCP SDK reimplementation. It preserves the upstream
-server's protocol behavior while adding credential selection and conservative health state.
-The provider-independent core does not import provider SDKs or know provider endpoint rules.
+MCP Key Rotator is a supervisor, not an MCP SDK reimplementation. It preserves upstream protocol
+behavior while adding credential selection, conservative health state, safe client setup, and
+bounded lifecycle management. Provider-independent code does not import provider SDKs.
+
+The central invariant is **one selected credential per local session**. A failure can affect
+future selection but never changes the current session's key or causes automatic request replay.
 
 ## Components
 
 | Module | Responsibility |
 | --- | --- |
-| `config.py` | Strict YAML validation and environment-only secret resolution. |
-| `models.py` | Immutable provider/key configuration and public health models. Secret-bearing dataclasses omit values from `repr`. |
-| `selection.py` | Pure round-robin and random choice over eligible names. |
+| `config.py` | Strict schema-v2 YAML validation, platform paths, defaults, and credential resolution. |
+| `models.py` | Immutable provider/key/server configuration and public health models. Secret-bearing representations omit values. |
+| `credentials.py` | Hidden OS credential-vault storage and retrieval through `keyring`. |
+| `selection.py` | Pure round-robin and random choice over eligible key names. |
 | `registry.py` | Coordinates provider lookup, sessions, observations, and administration. |
-| `state.py` | SQLite schema, atomic selection, transitions, reset logic, and usage counters. |
-| `quota.py` | Aware datetime handling and local calendar-month windows. |
+| `state.py` | SQLite migrations, atomic selection, health transitions, reset logic, and usage counters. |
+| `quota.py` | Aware datetimes, retry windows, and local calendar-derived reset windows. |
 | `security.py` | Credential redaction and least-privilege child environments. |
-| `proxy.py` | Bidirectional stdio forwarding, subprocess lifecycle, and opt-in observation. |
-| `adapters/` | Generic and provider-specific classification/probes; entry-point plugins. |
-| `cli.py` | Diagnostics, manual administration, checks, and the proxy entry point. |
+| `proxy.py` | Stdio forwarding, subprocess supervision, response observation, and bounded shutdown. |
+| `http_proxy.py` | Streamable HTTP and legacy HTTP+SSE connectors plus the loopback ASGI listener. |
+| `http_stdio.py` | Ordered stdio-to-HTTP adaptation, response routing, and cancellation. |
+| `processes.py` | Opt-in POSIX process-group and Windows job/tree containment. |
+| `telemetry.py` | Opt-in local structured events with strict field allowlisting. |
+| `adapters/` | Built-in provider injection/classification/probes and the plugin contract kit. |
+| `clients.py` | Native client discovery, semantic diffs, atomic updates, validation, and removal. |
+| `setup.py` | Shared detect → plan → preview → back up → apply → verify → roll back engine. |
+| `tui.py` | Interactive dashboard and setup wizard over the same registry/setup APIs. |
+| `diagnostics.py` | Offline configuration, adapter, runtime, state, and client checks. |
+| `cli.py` | Human and JSON command surfaces, exit codes, and compatibility aliases. |
 
-## Session flow
+## Setup transaction
 
-1. The MCP host launches `mcp-key-rotator run PROVIDER`.
-2. `StateStore.select()` starts a SQLite `BEGIN IMMEDIATE` transaction.
-3. The store synchronizes configured key names and credential fingerprints, applies due quota
-   resets, and computes eligible keys.
-4. Round-robin reads and advances a persistent cursor atomically. Random selection uses
-   `SystemRandom`. Both strategies consider only eligible configured names.
-5. The selection increments `selected_count` and records a UTC timestamp before commit.
-6. The proxy starts exactly one configured child process. Its minimal environment contains
-   the selected value under the upstream server's expected variable name.
-7. The `SelectedKey` object remains associated with that child until exit. Observations can
-   affect later sessions but cannot change the child's environment.
+Interactive and agent setup call the same engine:
 
-There is no request replay. If all keys are ineligible, no child is started and the first
-JSON-RPC request receives a server error (`-32000`) with a safe explanation.
+1. Detect credential variable **names**, supported client files, and unambiguous existing
+   upstream server definitions. Never copy environment values.
+2. Resolve explicit choices or return structured `needs_input` without writing files.
+3. Generate schema-v2 YAML and native client changes in memory.
+4. Validate all current files and produce credential-free semantic diffs.
+5. On `--apply`, create timestamped backups and write atomically.
+6. Validate the resulting YAML and client documents.
+7. If any write or validation fails, restore every file changed by that invocation and surface
+   the original error. Backups remain available for diagnosis.
 
-## Transparent stdio forwarding
+Concurrent edits are detected by comparing the original bytes before replacement. Reapplying an
+unchanged plan is a no-op. A legacy YAML file is backed up before regeneration; existing SQLite
+state is not removed.
 
-MCP stdio uses newline-delimited, UTF-8 JSON-RPC messages. Three asynchronous tasks handle:
+## Credential flow
 
-- client stdin to child stdin;
-- child stdout to client stdout;
-- child stderr to client stderr through the redactor.
+A key is configured as an environment variable name or OS-vault reference. Values are resolved
+only when needed. For stdio, the child receives a minimal platform environment, explicitly
+inherited variables, literal nonsecret server settings, and the selected credential under the
+upstream's expected variable name. Sibling key-source variables are removed.
 
-The proxy maps request IDs to methods only to count successful `tools/call` results. It does
-not otherwise rewrite messages. It inspects only JSON-RPC `error` objects and tool results
-whose `isError` is exactly `true`. Normal result text is not treated as provider telemetry.
+For HTTP, the selected credential is placed in the configured upstream header. The stdio-to-HTTP
+and loopback HTTP paths share provider adapters and registry observations. Client registrations
+contain only `mkr --config ABSOLUTE_PATH run PROVIDER`, never key material.
 
-On client EOF, the proxy closes child stdin and allows final responses to drain. If the child
-does not exit cleanly, shutdown escalates from termination to kill. This follows MCP's stdio
-transport lifecycle rather than defining a new shutdown message.
+The loopback listener additionally requires a separate local bearer token, validates Host and
+Origin, checks peer addresses, limits body size, and disables HTTP access logs. The token is not
+the provider key and is never forwarded upstream.
 
-## State model
+## Session and transport model
 
-`providers` stores the round-robin cursor and current local quota period. `key_state` stores:
+### Stdio
 
-- provider and configured key name;
-- a SHA-256 fingerprint used only to detect credential replacement;
-- status (`active`, `exhausted`, `invalid`, `billing`, `disabled`);
-- selection, successful-tool, and failed-observation counters;
-- last selection/success/error timestamps;
-- temporary cooldown, quota reset, reset origin (`derived` or `provider`), and a safe reason code.
+A client starts `mkr run`. The registry atomically selects a key, the supervisor launches one
+upstream process, and independent tasks forward stdin/stdout/stderr. JSON-RPC errors and failed
+MCP tool results are classified; successful tool content is not scanned. Client EOF closes child
+stdin and permits a short response drain. Process-group/job cleanup is optional.
 
-No plaintext credential, environment variable value, request payload, or response payload is
-written to SQLite. Fingerprints are not password hashes and should not be exposed publicly;
-the database remains sensitive operational metadata.
+### Streamable HTTP
 
-### Concurrency and crashes
+Each downstream session owns a connector and pinned selection. Initialization establishes the
+upstream session and protocol version. Local session identifiers are mapped to distinct upstream
+identifiers, and upstream IDs are translated before responses reach clients. POST JSON and SSE
+responses, optional standalone GET SSE, server requests, and DELETE are forwarded without
+application-level replay.
 
-Every connection enables foreign keys, `synchronous=NORMAL`, and a ten-second busy timeout.
-WAL is initialized once and reused. Initialization retries lock races from simultaneous new
-CLI/proxy processes. Short-lived connections avoid leaking handles across requests.
+### Legacy HTTP+SSE
 
-Selection and each health/administrative transition run in `BEGIN IMMEDIATE` transactions.
-Therefore concurrent processes cannot both advance from the same round-robin cursor or lose
-counter updates. SQLite commits atomically; an interrupted transaction rolls back, while the
-last committed state remains available after restart. WAL files must stay beside the database
-and should not be deleted while processes are running.
+The legacy connector waits for an `endpoint` event on the original GET SSE stream. Only a
+same-origin resolved POST endpoint is accepted. Responses are correlated by JSON-RPC ID on that
+stream. Legacy negotiation is explicit; no silent protocol fallback occurs.
 
-This is appropriate for processes on one machine. SQLite on network filesystems is not a
-supported distributed coordination mechanism.
+### Shutdown and resumption
 
-## Quota windows
+Network failures are surfaced, not hidden by reconnects. Pending stdio-to-HTTP tasks have a
+bounded shutdown. `Last-Event-ID` passes through to the upstream; there is no proxy event cache.
+An upstream disconnect does not authorize replay because the original operation may already have
+executed or incurred cost.
 
-All persisted timestamps are UTC ISO-8601 strings. A provider's configured IANA timezone and
-reset day define local midnight boundaries. Reset days are limited to 1–28 so every month has
-the same valid boundary.
+## Health state
 
-Exhausted keys reactivate lazily when either:
+Keys are active, exhausted, invalid, billing-blocked, or disabled. Eligibility also considers
+temporary cooldowns and reset timestamps:
 
-- an adapter supplied an exact `reset_at` that has passed; or
-- the configured monthly quota window changes.
+- Documented resettable quota exhaustion stores `exhausted` and a provider/derived reset.
+- Generic HTTP 429 stores a temporary rate-limit cooldown, not monthly exhaustion.
+- Invalid authentication and billing/credit failures require manual or provider-supported
+  recovery.
+- Transient failures receive short cooldowns.
+- Unknown errors do not cause provider-specific transitions.
 
-Invalid, billing, and disabled states never auto-reactivate. Rate-limit and transient states
-remain `active` but have an eligibility cooldown. Responses may arrive out of order, so a
-successful or unknown response does not erase an existing cooldown, and a later transient
-failure cannot shorten a longer rate-limit cooldown. Expired temporary reasons are cleared
-during synchronization.
+Provider-supplied reset timestamps take precedence over derived monthly windows. Out-of-order
+observations cannot shorten an existing cooldown. Usage counters represent observed MCP tool
+outcomes, not provider tokens, credits, or exact consumption.
 
-Changing the configured timezone/reset day recomputes only derived timestamps. A reset timestamp
-supplied by a provider remains authoritative. Both period changes and same-period timezone
-changes are detected.
+## Persistence and concurrency
 
-Replacing the value associated with a configured key name changes its fingerprint and resets
-its failure state on the next operation. Reusing the same name/value preserves its history.
+SQLite uses WAL, short `BEGIN IMMEDIATE` transactions, migrations, lock timeouts, and atomic
+selection cursor updates. Selection and observation survive process restarts and concurrent MCP
+client sessions. Configuration changes that alter derived reset origins recompute only derived
+windows, preserving explicit provider deadlines.
 
-## Adapter boundary
+## Observability
 
-`ProviderAdapter` exposes:
+Normal stderr diagnostics contain provider/key/session names and redacted classifications, never
+message bodies or credentials. Telemetry is disabled by default. Setting `MKR_TELEMETRY=true`
+and `MKR_LOG_PATH` enables local JSONL lifecycle/classification events with an allowlist for
+provider, key, session, transport, return code, duration, reason, and related operational fields.
+Headers, request bodies, response bodies, and arbitrary metadata are dropped.
 
-- `inject(environment, variable, secret)` for custom injection;
-- `classify_message(message)` for MCP/JSON-RPC errors;
-- `classify_text(text)` for configured patterns and optional stderr;
-- `classify_http(status, headers, body)` for provider responses;
-- `check_quota(secret)` for explicit, on-demand API inspection.
+## Testing boundaries
 
-Built-ins subclass this interface. Third-party packages can expose a subclass under the
-`mcp_key_rotator.adapters` Python entry-point group. Selection, persistence, and proxy code do
-not branch on provider names.
-
-Classification is deliberately conservative. A 429 is temporary unless a provider-specific,
-documented rule says otherwise. Plugins must never include credentials or raw response bodies
-in exceptions. The proxy catches plugin classification exceptions so an observability failure
-does not alter MCP traffic.
-
-## Security boundaries
-
-The wrapper process can read all configured environment credentials; it is trusted local code.
-The child receives only the selected key, explicit `server.env`, standard platform variables,
-and names listed in `inherit_env`. This limits accidental disclosure to the upstream server
-but does not sandbox a malicious server: it still receives one valid credential and inherits
-the user's OS privileges.
-
-Redaction covers exact configured values and common authorization headers. It cannot identify
-every encoded, fragmented, encrypted, or transformed secret. Avoid debug logging of process
-environments and provider request headers.
-
-## References
-
-- [MCP transports, protocol 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
-- [MCP lifecycle, protocol 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
-- [SQLite WAL](https://sqlite.org/wal.html)
-- [SQLite transaction isolation](https://sqlite.org/isolation.html)
+The normal suite uses fake credentials, local subprocesses, ASGI/HTTP mocks, and headless Textual
+pilot tests. Adapter contract tests are offline. Desktop application startup and live provider
+behavior are release-checklist items; no paid inference or mutating provider calls belong in CI.

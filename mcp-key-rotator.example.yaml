@@ -1,54 +1,23 @@
-settings:
-  state_path: .mcp-key-rotator/state.db
-  timezone: Asia/Kolkata
-  reset_day: 1
+version: 2
 
 providers:
   github:
-    strategy: round_robin
-    adapter: github
-    injection:
-      env: GITHUB_PERSONAL_ACCESS_TOKEN
     keys:
-      - name: github_key_1
-        env: GITHUB_TOKEN_1
-      - name: github_key_2
-        env: GITHUB_TOKEN_2
-      - name: github_key_3
-        value: ${GITHUB_TOKEN_3} # equivalent environment-reference syntax
-    quota:
-      # GitHub's normal API limits are temporary, not monthly.
-      cooldown_seconds: 60
+      - env: GITHUB_TOKEN_1
+      - env: GITHUB_TOKEN_2
+      - keyring: github/secondary
+    # Install the official server separately; setup never installs runtimes silently.
     server:
-      command: docker
-      args:
-        - run
-        - -i
-        - --rm
-        - -e
-        - GITHUB_PERSONAL_ACCESS_TOKEN
-        - ghcr.io/github/github-mcp-server
+      command: github-mcp-server
+      args: [stdio]
+      cleanup_tree: false
 
   openrouter:
-    strategy: random
-    adapter: openrouter
-    injection:
-      env: OPENROUTER_API_KEY
+    strategy: round_robin
     keys:
-      - name: openrouter_key_1
-        env: OPENROUTER_KEY_1
-      - name: openrouter_key_2
-        env: OPENROUTER_KEY_2
-    quota:
-      timezone: UTC
-      reset_day: 1
-      cooldown_seconds: 60
-      # Optional generic patterns supplement the built-in adapter.
-      patterns:
-        quota_exhausted:
-          - 'monthly (quota|spend limit) (exhausted|exceeded)'
-    # Build https://github.com/th3nolo/openrouter-mcp and point this variable
-    # at its checkout. See examples/openrouter.yaml and docs/PROVIDERS.md.
+      - env: OPENROUTER_KEY_1
+      - env: OPENROUTER_KEY_2
+    # Example community server checkout: https://github.com/th3nolo/openrouter-mcp
     server:
       command: node
       args: [dist/server.js]
