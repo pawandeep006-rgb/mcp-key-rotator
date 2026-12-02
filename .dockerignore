@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+__pycache__
+*.py[cod]
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+.mcp-key-rotator
+config.local.yaml
+keys.yaml
+tests
