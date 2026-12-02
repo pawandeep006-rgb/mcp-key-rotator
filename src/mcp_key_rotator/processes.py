@@ -7,7 +7,7 @@ import os
 import signal
 import subprocess
 from contextlib import suppress
-from pathlib import Path
+from pathlib import PureWindowsPath
 from typing import Any
 
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
@@ -115,7 +115,9 @@ class TreeController:
                 except (AttributeError, OSError):
                     pass
             taskkill = (
-                Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "taskkill.exe"
+                PureWindowsPath(os.environ.get("SYSTEMROOT", r"C:\Windows"))
+                / "System32"
+                / "taskkill.exe"
             )
             with suppress(OSError):
                 subprocess.run(
