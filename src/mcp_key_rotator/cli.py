@@ -7,6 +7,7 @@ import asyncio
 import getpass
 import json
 import os
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,6 +28,8 @@ from .quota import format_time
 from .registry import KeyRegistry
 from .security import SecretRedactor
 from .setup import SetupRequest, add_key_reference, run_setup, split_command
+
+_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -330,6 +333,10 @@ def _guided_setup(path: Path) -> int:
 def _redacted_config(value: Any, context: str = "") -> Any:
     if context in {"env", "headers"} and isinstance(value, dict):
         return {key: "<redacted>" for key in value}
+    if context == "value" or (
+        context == "env" and (not isinstance(value, str) or not _ENV_NAME.fullmatch(value))
+    ):
+        return "<redacted>"
     if context == "args" and isinstance(value, list):
         return ["<redacted>" for _ in value]
     if context == "url":
@@ -352,6 +359,10 @@ def _serve(provider: str, registry: KeyRegistry, args: argparse.Namespace) -> in
     server = registry.provider(provider).server
     if server is None or server.url is None:
         raise RotatorError(f"provider '{provider}' has no upstream HTTP URL")
+    if server.transport != "streamable-http":
+        raise RotatorError(
+            "mkr serve requires a streamable-http upstream; use 'mkr run' for http-sse"
+        )
     from .http_proxy import create_http_proxy_app
 
     app = create_http_proxy_app(

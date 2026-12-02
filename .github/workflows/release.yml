@@ -32,7 +32,7 @@ jobs:
           mkdir artifacts
           cyclonedx-py environment --output-format JSON --output-file artifacts/sbom.json
       - name: Verify PyPI upload directory
-        run: python -c "from pathlib import Path; files=list(Path('dist').iterdir()); assert len(files)==2; assert all(p.suffix=='.whl' or p.name.endswith('.tar.gz') for p in files)"
+        run: python scripts/verify_distributions.py
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:

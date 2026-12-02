@@ -677,7 +677,6 @@ def apply_client(plan: ClientPlan, *, dry_run: bool = False) -> ClientResult:
             None,
         )
     if not plan.changed:
-        plan._applied = True
         return ClientResult(
             plan.client,
             plan.path,

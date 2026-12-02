@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -11,7 +12,10 @@ from unittest.mock import patch
 
 import yaml
 
-from mcp_key_rotator.cli import _guided_setup
+from mcp_key_rotator.cli import _guided_setup, _serve
+from mcp_key_rotator.config import load_config
+from mcp_key_rotator.errors import RotatorError
+from mcp_key_rotator.registry import KeyRegistry
 
 
 class CliV2Tests(unittest.TestCase):
@@ -116,6 +120,27 @@ class CliV2Tests(unittest.TestCase):
         self.assertNotIn("url-secret", result.stdout)
         self.assertIn("<redacted>", result.stdout)
 
+    def test_config_show_redacts_legacy_values_and_malformed_env_references(self) -> None:
+        self.config.write_text(
+            "providers:\n"
+            "  legacy:\n"
+            "    keys:\n"
+            "      - name: literal\n"
+            "        value: fake-legacy-credential\n"
+            "      - name: malformed\n"
+            "        env: fake-malformed-env-credential\n"
+            "      - name: reference\n"
+            "        env: OPENROUTER_KEY_1\n",
+            encoding="utf-8",
+        )
+        result = self.run_cli("config", "show")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("fake-legacy-credential", result.stdout)
+        self.assertNotIn("fake-malformed-env-credential", result.stdout)
+        self.assertIn("env: OPENROUTER_KEY_1", result.stdout)
+        self.assertEqual(result.stdout.count("value: <redacted>"), 1)
+        self.assertEqual(result.stdout.count("env: <redacted>"), 1)
+
     def test_key_disable_enable_and_generic_client_output(self) -> None:
         self.assertEqual(self.setup().returncode, 0)
         disabled = self.run_cli("keys", "disable", "openrouter", "key-1")
@@ -138,6 +163,29 @@ class CliV2Tests(unittest.TestCase):
         result = self.run_cli("serve", "openrouter")
         self.assertEqual(result.returncode, 2)
         self.assertIn("MKR_HTTP_TOKEN", result.stderr)
+
+    def test_http_listener_rejects_legacy_upstream_before_creating_app(self) -> None:
+        self.assertEqual(self.setup().returncode, 0)
+        document = yaml.safe_load(self.config.read_text())
+        document["providers"]["openrouter"]["server"] = {
+            "transport": "http-sse",
+            "url": "https://example.test/sse",
+        }
+        self.config.write_text(yaml.safe_dump(document), encoding="utf-8")
+        registry = KeyRegistry(load_config(self.config, self.environment))
+        arguments = argparse.Namespace(
+            host="127.0.0.1",
+            port=8765,
+            auth_env="MKR_HTTP_TOKEN",
+            path="/mcp",
+        )
+        with (
+            patch.dict(os.environ, {"MKR_HTTP_TOKEN": "fake-listener-token"}),
+            patch("mcp_key_rotator.http_proxy.create_http_proxy_app") as create_app,
+            self.assertRaisesRegex(RotatorError, "streamable-http.*mkr run"),
+        ):
+            _serve("openrouter", registry, arguments)
+        create_app.assert_not_called()
 
     def test_guided_cancellation_does_not_write_staged_vault_secrets(self) -> None:
         choices = {

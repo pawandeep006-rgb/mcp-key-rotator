@@ -102,6 +102,29 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(before, after)
             self.assertTrue(all(not item["changed"] for item in second.clients))
 
+    def test_rollback_does_not_restore_noop_client_over_concurrent_edit(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            run_setup(self.request(root, apply=True))
+            opencode = root / ".config" / "opencode" / "opencode.json"
+            concurrent = b'{"model":"concurrent-edit","mcp":{"servers":{}}}\n'
+            real_apply = apply_client
+
+            def edit_noop_then_fail(plan):
+                result = real_apply(plan)
+                if plan.client == "opencode":
+                    opencode.write_bytes(concurrent)
+                if plan.client == "cursor":
+                    raise ConfigError("simulated later client failure")
+                return result
+
+            with (
+                patch("mcp_key_rotator.setup.apply_client", side_effect=edit_noop_then_fail),
+                self.assertRaisesRegex(ConfigError, "simulated later client failure"),
+            ):
+                run_setup(self.request(root, apply=True))
+            self.assertEqual(opencode.read_bytes(), concurrent)
+
     def test_legacy_file_is_backed_up(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

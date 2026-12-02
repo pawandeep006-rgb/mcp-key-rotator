@@ -114,12 +114,14 @@ class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
             app.query_one("#provider", Select).value = "openrouter"
             await pilot.pause()
             await pilot.click("#next")
+            await pilot.pause()
             self.assertEqual(app.step, 2)
 
             app.query_one("#credential-env", Input).value = "CUSTOM_UPSTREAM_KEY"
             app.query_one("#key-envs", Input).value = "TEAM_KEY_A, TEAM_KEY_B"
             app.query_one("#use-keyring", Checkbox).value = True
             await pilot.click("#next")
+            await pilot.pause()
             self.assertEqual(app.step, 3)
             review = str(app.query_one("#review-text", Static).render())
             self.assertIn("OpenRouter", review)
@@ -146,6 +148,7 @@ class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
         app = SetupWizardApp()
         async with app.run_test(size=(100, 40)) as pilot:
             await pilot.click("#next")
+            await pilot.pause()
             self.assertEqual(app.step, 1)
             self.assertIn(
                 "at least one MCP client",
@@ -154,8 +157,10 @@ class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
 
             await pilot.click("#client-opencode")
             await pilot.click("#next")
+            await pilot.pause()
             app.query_one("#key-envs", Input).value = "NOT-VALID"
             await pilot.click("#next")
+            await pilot.pause()
             self.assertEqual(app.step, 2)
             self.assertIn(
                 "not a valid environment variable",
@@ -165,8 +170,10 @@ class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
             app.query_one("#key-envs", Input).value = "VALID_KEY"
             await pilot.pause()
             await pilot.click("#next")
-            self.assertEqual(app.step, 3)
+            await pilot.pause()
+            self.assertEqual(app.step, 3, str(app.query_one("#error", Static).render()))
             await pilot.click("#back")
+            await pilot.pause()
             self.assertEqual(app.step, 2)
             await pilot.press("escape")
         self.assertIsNone(app.return_value)
