@@ -1,0 +1,27 @@
+settings:
+  state_path: .mcp-key-rotator/state.db
+  timezone: UTC
+  reset_day: 1
+
+providers:
+  acme:
+    strategy: round_robin
+    adapter: generic
+    injection:
+      env: ACME_API_KEY
+    keys:
+      - name: acme_key_1
+        env: ACME_KEY_1
+      - name: acme_key_2
+        env: ACME_KEY_2
+    quota:
+      patterns:
+        quota_exhausted:
+          - 'monthly (quota|credit limit) (exhausted|exceeded)'
+        rate_limited:
+          - 'requests per minute (exceeded|exhausted)'
+    server:
+      command: npx
+      args: ["-y", "@acme/mcp-server"]
+      # Replace this illustrative package with the server you actually use.
+      # On Windows, command may need to be npx.cmd.

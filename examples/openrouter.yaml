@@ -1,0 +1,30 @@
+# Build https://github.com/th3nolo/openrouter-mcp first, then set
+# OPENROUTER_MCP_DIR to its absolute checkout path.
+settings:
+  state_path: .mcp-key-rotator/state.db
+  timezone: UTC
+  reset_day: 1
+
+providers:
+  openrouter:
+    strategy: random
+    adapter: openrouter
+    injection:
+      env: OPENROUTER_API_KEY
+    keys:
+      - name: openrouter_key_1
+        env: OPENROUTER_KEY_1
+      - name: openrouter_key_2
+        env: OPENROUTER_KEY_2
+    quota:
+      timezone: UTC
+      reset_day: 1
+      cooldown_seconds: 60
+    server:
+      command: node
+      args: [dist/server.js]
+      cwd: ${OPENROUTER_MCP_DIR}
+      env:
+        MCP_TRANSPORT: stdio
+      # Optional non-secret server settings:
+      # inherit_env: [OPENROUTER_SITE_URL, OPENROUTER_APP_NAME]

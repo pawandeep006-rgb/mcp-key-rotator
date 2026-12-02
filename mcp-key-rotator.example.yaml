@@ -1,0 +1,57 @@
+settings:
+  state_path: .mcp-key-rotator/state.db
+  timezone: Asia/Kolkata
+  reset_day: 1
+
+providers:
+  github:
+    strategy: round_robin
+    adapter: github
+    injection:
+      env: GITHUB_PERSONAL_ACCESS_TOKEN
+    keys:
+      - name: github_key_1
+        env: GITHUB_TOKEN_1
+      - name: github_key_2
+        env: GITHUB_TOKEN_2
+      - name: github_key_3
+        value: ${GITHUB_TOKEN_3} # equivalent environment-reference syntax
+    quota:
+      # GitHub's normal API limits are temporary, not monthly.
+      cooldown_seconds: 60
+    server:
+      command: docker
+      args:
+        - run
+        - -i
+        - --rm
+        - -e
+        - GITHUB_PERSONAL_ACCESS_TOKEN
+        - ghcr.io/github/github-mcp-server
+
+  openrouter:
+    strategy: random
+    adapter: openrouter
+    injection:
+      env: OPENROUTER_API_KEY
+    keys:
+      - name: openrouter_key_1
+        env: OPENROUTER_KEY_1
+      - name: openrouter_key_2
+        env: OPENROUTER_KEY_2
+    quota:
+      timezone: UTC
+      reset_day: 1
+      cooldown_seconds: 60
+      # Optional generic patterns supplement the built-in adapter.
+      patterns:
+        quota_exhausted:
+          - 'monthly (quota|spend limit) (exhausted|exceeded)'
+    # Build https://github.com/th3nolo/openrouter-mcp and point this variable
+    # at its checkout. See examples/openrouter.yaml and docs/PROVIDERS.md.
+    server:
+      command: node
+      args: [dist/server.js]
+      cwd: ${OPENROUTER_MCP_DIR}
+      env:
+        MCP_TRANSPORT: stdio
