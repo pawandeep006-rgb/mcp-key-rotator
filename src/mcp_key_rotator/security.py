@@ -25,7 +25,7 @@ _WINDOWS_ENV = (
     "USERNAME",
     "USERPROFILE",
 )
-_AUTH_PATTERN = re.compile(r"(?i)(authorizations*[:=]s*(?:bearer|token)s+)([^s,;]+)")
+_AUTH_PATTERN = re.compile(r"(?i)(authorization\s*[:=]\s*(?:bearer|token)\s+)([^\s,;]+)")
 
 
 class SecretRedactor:

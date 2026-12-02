@@ -55,12 +55,10 @@ async def _stream_lines(stream: asyncio.StreamReader) -> AsyncIterator[bytes]:
 
     pending = b""
     while chunk := await stream.read(65536):
-        lines = (pending + chunk).split(b"
-")
+        lines = (pending + chunk).split(b"\n")
         pending = lines.pop()
         for line in lines:
-            yield line + b"
-"
+            yield line + b"\n"
     if pending:
         yield pending
 
@@ -83,8 +81,7 @@ class StdioProxy:
         self._request_methods: dict[str, str] = {}
 
     def _log(self, message: str) -> None:
-        sys.stderr.write(self.redactor.redact(message) + "
-")
+        sys.stderr.write(self.redactor.redact(message) + "\n")
         sys.stderr.flush()
 
     async def run(self) -> int:
@@ -245,8 +242,7 @@ class StdioProxy:
                 "id": request["id"],
                 "error": {"code": -32000, "message": message},
             }
-            encoded = json.dumps(response, separators=(",", ":")).encode() + b"
-"
+            encoded = json.dumps(response, separators=(",", ":")).encode() + b"\n"
             await _write(sys.stdout.buffer, encoded)
             return 1
         return 1
