@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-key-rotator"
+version = "0.1.0"
+description = "Provider-agnostic API-key rotation and quota management for stdio MCP servers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "MCP Key Rotator contributors"}]
+keywords = ["mcp", "api-keys", "rotation", "quota", "proxy"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+]
+dependencies = [
+  "PyYAML>=6.0,<7",
+  "tzdata>=2024.1; platform_system == 'Windows'",
+]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.8,<1"]
+
+[project.scripts]
+mcp-key-rotator = "mcp_key_rotator.cli:main"
+mkr = "mcp_key_rotator.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/pawandeep006-rgb/mcp-key-rotator"
+Repository = "https://github.com/pawandeep006-rgb/mcp-key-rotator"
+Issues = "https://github.com/pawandeep006-rgb/mcp-key-rotator/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "S"]
+ignore = ["S404", "S603"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"examples/**" = ["S101", "S105", "S106"]
