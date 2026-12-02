@@ -35,7 +35,7 @@ class ConfigTests(unittest.TestCase):
             path = self.write(directory, self.valid())
             config = load_config(path, {"DEMO_KEY_1": "secret"})
             self.assertEqual(config.providers["demo"].keys[0].value, "secret")
-            self.assertEqual(config.settings.state_path, Path(directory) / "state.db")
+            self.assertEqual(config.settings.state_path, (Path(directory) / "state.db").resolve())
 
     def test_value_environment_reference(self) -> None:
         data = self.valid()
