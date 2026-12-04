@@ -17,17 +17,20 @@ import yaml
 
 from . import __version__
 from .adapters import get_adapter
+from .agent_discovery import scan_agents
+from .client_catalog import catalog_client
 from .clients import CLIENT_NAMES, detect_clients, generic_config, remove_client
 from .config import default_config_path, load_config
 from .credentials import delete_keyring_secret
 from .diagnostics import doctor_report
 from .errors import RotatorError
+from .installation import run_package_command
 from .models import AppConfig, KeyStatus, SelectedKey
 from .proxy import StdioProxy
 from .quota import format_time
 from .registry import KeyRegistry
 from .security import SecretRedactor
-from .setup import SetupRequest, add_key_reference, run_setup, split_command
+from .setup import SetupRequest, add_key_reference, run_setup
 
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -53,6 +56,8 @@ def _parser() -> argparse.ArgumentParser:
     setup.add_argument("--key-env", action="append", help="credential environment variable name")
     setup.add_argument("--keyring", action="append", help="OS credential-vault reference")
     setup.add_argument("--credential-env", help="variable expected by the upstream server")
+    setup.add_argument("--credential-header", help="HTTP header used for the rotated credential")
+    setup.add_argument("--credential-scheme", help="HTTP credential scheme, such as Bearer")
     setup.add_argument("--server-command", help="upstream executable; no shell is invoked")
     setup.add_argument("--server-arg", action="append", help="repeatable upstream argument")
     setup.add_argument("--server-url", help="upstream MCP HTTP(S) URL")
@@ -89,8 +94,13 @@ def _parser() -> argparse.ArgumentParser:
     key_mark.add_argument("status", choices=[item.value for item in KeyStatus])
     key_add = key_commands.add_parser("add")
     key_add.add_argument("provider")
+    key_add.add_argument(
+        "value",
+        nargs="?",
+        help="credential value to store in the OS vault; omit for safer hidden input",
+    )
     key_add.add_argument("--name")
-    source = key_add.add_mutually_exclusive_group(required=True)
+    source = key_add.add_mutually_exclusive_group()
     source.add_argument("--env", help="existing environment variable name")
     source.add_argument("--keyring", help="vault reference; prompts for a hidden secret")
 
@@ -129,13 +139,23 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--path", default="/mcp")
     serve.add_argument("--auth-env", default="MKR_HTTP_TOKEN")
 
-    uninstall = commands.add_parser("uninstall", help="remove managed entries and optional data")
-    uninstall.add_argument("--yes", action="store_true", help="confirm removal")
+    update = commands.add_parser(
+        "update", aliases=["upgrade"], help="update mkr with its original package manager"
+    )
+    update.set_defaults(command="update")
+
+    uninstall = commands.add_parser("uninstall", help="remove managed entries and the mkr package")
+    uninstall.add_argument("--yes", action="store_true", help="confirm removal without prompting")
     uninstall.add_argument(
         "--data", action="store_true", help="also remove config and SQLite state"
     )
     uninstall.add_argument(
         "--credentials", action="store_true", help="also remove managed vault entries"
+    )
+    uninstall.add_argument(
+        "--keep-package",
+        action="store_true",
+        help="remove managed entries and optional data without uninstalling mkr",
     )
 
     # Hidden v0.1 aliases keep existing scripts working while the main help stays small.
@@ -253,6 +273,8 @@ def _request_from_args(args: argparse.Namespace) -> SetupRequest:
         key_envs=tuple(args.key_env or ()),
         keyring_refs=tuple(args.keyring or ()),
         credential_env=args.credential_env,
+        credential_header=args.credential_header,
+        credential_scheme=args.credential_scheme,
         server_command=args.server_command,
         server_args=tuple(args.server_arg or ()),
         server_url=args.server_url,
@@ -270,64 +292,42 @@ def _guided_setup(path: Path) -> int:
     if choices is None:
         print("Setup cancelled; no files changed.")
         return 0
-    provider = choices["provider"]
-    variables = list(choices["env_vars"]["keys"])
-    request = SetupRequest(
-        provider=provider,
-        clients=tuple(choices["clients"]),
-        key_envs=() if choices["use_keyring"] else tuple(variables),
-        credential_env=choices["env_vars"]["credential"],
-        config_path=path,
-    )
-    if choices["use_keyring"]:
-        references = []
-        staged: dict[str, str] = {}
-        for index, variable in enumerate(variables, 1):
-            reference = f"{provider}/key-{index}"
-            secret = os.environ.get(variable) or getpass.getpass(
-                f"Credential {index} for {provider} (hidden input): "
-            )
-            staged[reference] = secret
-            references.append(reference)
-        request.keyring_refs = tuple(references)
-        request.keyring_values = staged
-    report, _ = run_setup(request)
-    missing_variables = [
-        entry["name"]
-        for entry in report.key_sources
-        if "env" in entry and not os.environ.get(entry["env"])
-    ]
-    if (
-        missing_variables
-        and input("Store credentials in the OS vault instead? [Y/n] ").lower() != "n"
-    ):
-        references = []
-        staged = {}
-        for index, variable in enumerate(variables, 1):
-            reference = f"{provider}/key-{index}"
-            secret = os.environ.get(variable) or getpass.getpass(
-                f"Credential for {variable} (hidden input): "
-            )
-            staged[reference] = secret
-            references.append(reference)
-        request.key_envs = ()
-        request.keyring_refs = tuple(references)
-        request.keyring_values = staged
-        report, _ = run_setup(request)
-    if any(item["field"] == "server" for item in report.missing):
-        command = input("Upstream MCP server command (arguments allowed): ").strip()
-        request.server_command, request.server_args = split_command(command)
-        report, _ = run_setup(request)
-    _print_setup(report, False)
-    if report.outcome == "needs_input":
-        return 3
-    if input("Apply this plan with backups? [y/N] ").lower() not in {"y", "yes"}:
+    scans = scan_agents(tuple(choices["clients"]))
+    discoveries = []
+    for scan in scans:
+        name = catalog_client(scan.client).name
+        if not scan.installed:
+            print(f"{name}: not installed or no user MCP configuration found; skipped.")
+            continue
+        print(f"{name}: inspected {len(scan.paths)} possible user configuration path(s).")
+        discoveries.extend(scan.servers)
+        for issue in scan.issues:
+            print(f"  Warning: {issue}")
+
+    if not discoveries:
+        print("No enabled MCP servers with detectable credential requirements were found.")
         print("No files changed.")
         return 0
-    request.apply = True
-    report, _ = run_setup(request)
-    _print_setup(report, False)
-    return 0 if report.outcome == "success" else 2
+
+    print("\nDiscovered MCP servers that use credentials:")
+    for server in discoveries:
+        print(f"- {catalog_client(server.client).name} / {server.name}")
+        if server.credential_env:
+            print(f"  Credential variable: {server.credential_env}")
+        if server.issue:
+            print(f"  Manual review needed: {server.issue}")
+
+    print(
+        "\nRun the commands below yourself after setting the example *_1 and *_2 variables "
+        "in your shell. Manual execution keeps credential values out of this setup session; "
+        "mkr stores only external key references and never copies existing MCP secret values."
+    )
+    for server in discoveries:
+        command = server.manual_command(path)
+        if command:
+            print(f"\n# {catalog_client(server.client).name} / {server.name}\n{command}")
+    print("\nReview each upstream command before running it. No files were changed by discovery.")
+    return 0
 
 
 def _redacted_config(value: Any, context: str = "") -> Any:
@@ -398,9 +398,15 @@ def _run(provider: str, registry: KeyRegistry) -> int:
 
 def _uninstall(args: argparse.Namespace) -> int:
     if not args.yes:
-        raise RotatorError(
-            "uninstall requires --yes; preview managed entries with 'mkr clients detect'"
+        if not sys.stdin.isatty():
+            raise RotatorError("uninstall requires --yes when input is not interactive")
+        response = input(
+            "Remove mkr and its managed client entries? "
+            "Configuration, state, and credentials are kept unless requested. [y/N] "
         )
+        if response.strip().lower() not in {"y", "yes"}:
+            print("Uninstall cancelled; no files changed.")
+            return 0
     names: set[str] = set()
     references: list[str] = []
     try:
@@ -434,7 +440,11 @@ def _uninstall(args: argparse.Namespace) -> int:
         for path in (Path(f"{state}-wal"), Path(f"{state}-shm"), state, args.config):
             path.unlink(missing_ok=True)
         print("removed managed configuration and state files")
-    print("client entries removed; package files were not uninstalled")
+    print("client entries removed")
+    if not args.keep_package:
+        run_package_command("uninstall")
+    else:
+        print("package files were kept")
     return 0
 
 
@@ -548,13 +558,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(yaml.safe_dump(_redacted_config(raw), sort_keys=False), end="")
                 return 0
             args.command = "validate"
+        if args.command == "update":
+            run_package_command("update")
+            return 0
         if args.command == "uninstall":
             return _uninstall(args)
 
         config = load_config(args.config)
-        redactor = SecretRedactor(
+        secrets = [
             key.value for provider in config.providers.values() for key in provider.keys
-        )
+        ]
+        if getattr(args, "value", None):
+            secrets.append(args.value)
+        redactor = SecretRedactor(secrets)
         if args.command == "validate":
             for provider in config.providers.values():
                 get_adapter(provider)
@@ -569,8 +585,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.key_command == "list":
                 _status(registry, config, args.provider, args.json)
             elif args.key_command == "add":
-                secret = None
-                if args.keyring:
+                if args.value is not None and (args.env or args.keyring):
+                    raise RotatorError(
+                        "a credential value cannot be combined with --env or --keyring"
+                    )
+                secret = args.value
+                if not args.env and secret is None:
                     secret = getpass.getpass("Credential value (hidden input): ")
                 backup = add_key_reference(
                     args.config,
@@ -581,7 +601,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     environ=os.environ,
                     keyring_value=secret,
                 )
-                print(f"added key reference; backup: {backup}")
+                print(f"added key for provider '{args.provider}'; backup: {backup}")
             elif args.key_command == "reset":
                 print(f"reactivated {registry.reset(args.provider, args.key)} key(s)")
             else:
@@ -616,8 +636,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _run(args.provider, registry)
         if args.command == "serve":
             return _serve(args.provider, registry, args)
-        if args.command == "uninstall":
-            return _uninstall(args)
         raise AssertionError("unhandled command")
     except (RotatorError, OSError, ValueError) as exc:
         message = redactor.redact(exc)

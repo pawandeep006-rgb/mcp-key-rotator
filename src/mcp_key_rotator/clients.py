@@ -24,17 +24,29 @@ from pathlib import Path
 from typing import Any, cast
 
 import tomli_w
+import yaml
 
+from .client_catalog import catalog_client, catalog_config_path
 from .errors import ConfigError
 
 DEFAULT_SERVER_NAME = "mcp-key-rotator"
 CLIENT_NAMES = (
-    "opencode",
+    "amazon-q",
+    "augment",
     "claude-code",
     "claude-desktop",
+    "cline",
     "codex",
+    "continue",
+    "copilot",
     "cursor",
     "gemini",
+    "kimi",
+    "opencode",
+    "vscode",
+    "warp",
+    "windsurf",
+    "zed",
 )
 SUPPORTED_CLIENTS = (*CLIENT_NAMES, "generic")
 
@@ -128,20 +140,6 @@ def config_path(
             raise ConfigError("generic JSON output requires an explicit root or path")
         return home / "mcp.json"
 
-    if client == "opencode":
-        if not explicit_root and environ.get("OPENCODE_CONFIG"):
-            return _absolute(environ["OPENCODE_CONFIG"])
-        if not explicit_root and environ.get("XDG_CONFIG_HOME"):
-            base = _absolute(environ["XDG_CONFIG_HOME"]) / "opencode"
-        else:
-            base = home / ".config" / "opencode"
-        primary = base / "opencode.json"
-        alternate = base / "opencode.jsonc"
-        if path is None and not primary.exists() and alternate.exists():
-            return alternate
-        return primary
-    if client == "claude-code":
-        return home / ".claude.json"
     if client == "claude-desktop":
         if platform.startswith("win"):
             if not explicit_root and environ.get("APPDATA"):
@@ -156,17 +154,7 @@ def config_path(
             else:
                 base = home / ".config"
         return base / "Claude" / "claude_desktop_config.json"
-    if client == "codex":
-        if not explicit_root and environ.get("CODEX_HOME"):
-            base = _absolute(environ["CODEX_HOME"])
-        else:
-            base = home / ".codex"
-        return base / "config.toml"
-    if client == "cursor":
-        return home / ".cursor" / "mcp.json"
-    if client == "gemini":
-        return home / ".gemini" / "settings.json"
-    raise AssertionError("unreachable client")
+    return catalog_config_path(client, root=root, platform=platform, environ=environ)
 
 
 def _check_client(client: str) -> None:
@@ -177,11 +165,13 @@ def _check_client(client: str) -> None:
 
 
 def _format(client: str, path: Path) -> str:
-    if client == "codex":
-        return "toml"
-    if path.suffix.lower() not in _JSON_EXTENSIONS:
+    if client == "claude-desktop" or client == "generic":
+        file_format = "json"
+    else:
+        file_format = catalog_client(client).format
+    if file_format in {"json", "jsonc"} and path.suffix.lower() not in _JSON_EXTENSIONS:
         raise ConfigError(f"client configuration must be JSON or JSONC: {path}")
-    return "json"
+    return file_format
 
 
 def _reject_constant(_value: str) -> None:
@@ -270,17 +260,19 @@ def _read_document(client: str, path: Path) -> tuple[dict[str, Any], bytes | Non
     file_format = _format(client, path)
     try:
         text = raw.decode("utf-8-sig")
-        if file_format == "json":
-            if path.suffix.lower() == ".jsonc":
+        if file_format in {"json", "jsonc"}:
+            if file_format == "jsonc":
                 text = _strip_jsonc(text)
             document = json.loads(
                 text,
                 object_pairs_hook=_unique_object,
                 parse_constant=_reject_constant,
             )
-        else:
+        elif file_format == "toml":
             document = tomllib.loads(text)
-    except (UnicodeError, ValueError, tomllib.TOMLDecodeError) as exc:
+        else:
+            document = yaml.safe_load(text)
+    except (UnicodeError, ValueError, tomllib.TOMLDecodeError, yaml.YAMLError) as exc:
         raise ConfigError(f"invalid {file_format.upper()} configuration: {path}") from exc
     if not isinstance(document, dict):
         raise ConfigError(f"client configuration must contain an object/table: {path}")
@@ -293,14 +285,42 @@ def _mapping(value: Any, context: str) -> dict[str, Any]:
     return value
 
 
+class _NamedServerList(dict[str, Any]):
+    def __init__(self, entries: list[Any]):
+        self.entries = entries
+        super().__init__()
+        for entry in entries:
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+                raise ConfigError("Continue mcpServers entries must be mappings with names")
+            super().__setitem__(entry["name"], entry)
+
+    def __setitem__(self, name: str, entry: Any) -> None:
+        if isinstance(entry, dict):
+            entry = dict(entry)
+            entry["name"] = name
+            for index, existing in enumerate(self.entries):
+                if isinstance(existing, dict) and existing.get("name") == name:
+                    self.entries[index] = entry
+                    break
+            else:
+                self.entries.append(entry)
+        super().__setitem__(name, entry)
+
+    def __delitem__(self, name: str) -> None:
+        self.entries[:] = [
+            entry
+            for entry in self.entries
+            if not isinstance(entry, dict) or entry.get("name") != name
+        ]
+        super().__delitem__(name)
+
+
 def _server_map(
     document: dict[str, Any], client: str, server_name: str, *, create: bool
 ) -> dict[str, Any] | None:
     """Locate a server map, optionally creating missing parent objects."""
 
-    if client == "codex":
-        key = "mcp_servers"
-    elif client == "opencode":
+    if client == "opencode":
         mcp = document.get("mcp")
         if mcp is None:
             if not create:
@@ -322,15 +342,24 @@ def _server_map(
         mcp["servers"] = servers
         return servers
     else:
-        key = "mcpServers"
+        key = (
+            "mcpServers"
+            if client in {"claude-desktop", "generic"}
+            else catalog_client(client).servers_key
+        )
 
     value = document.get(key)
     if value is None:
         if not create:
             return None
-        value = {}
+        value = [] if client == "continue" else {}
         document[key] = value
-    servers = _mapping(value, key)
+    if client == "continue":
+        if not isinstance(value, list):
+            raise ConfigError("Continue mcpServers must be a list")
+        servers = _NamedServerList(value)
+    else:
+        servers = _mapping(value, key)
     if server_name in servers and not isinstance(servers[server_name], dict):
         raise ConfigError(f"{key}.{server_name} must be an object/table")
     return servers
@@ -487,8 +516,11 @@ def _entry_diff(client: str, server_name: str, before: Any, after: Any) -> str:
 
 
 def _serialize(client: str, path: Path, document: dict[str, Any]) -> bytes:
-    if _format(client, path) == "toml":
+    file_format = _format(client, path)
+    if file_format == "toml":
         return tomli_w.dumps(document).encode("utf-8")
+    if file_format == "yaml":
+        return yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode("utf-8")
     return (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 

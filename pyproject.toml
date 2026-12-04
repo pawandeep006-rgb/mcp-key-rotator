@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-key-rotator"
-version = "0.2.0"
+version = "0.3.0"
 description = "Guided provider-agnostic API-key rotation for stdio and HTTP MCP servers"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,6 +48,9 @@ Issues = "https://github.com/pawandeep006-rgb/mcp-key-rotator/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+mcp_key_rotator = ["mcp_clients.json"]
 
 [tool.ruff]
 target-version = "py311"

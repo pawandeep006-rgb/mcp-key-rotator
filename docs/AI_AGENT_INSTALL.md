@@ -54,8 +54,8 @@ single prompt is:
      --server-command node --server-arg /absolute/path/to/server.js
    ```
 
-6. If credentials are not exported, ask the user to run `mkr setup` for hidden OS-vault entry,
-   or to export the variables and restart the client. Agent mode must not prompt for secrets.
+6. If credentials are not exported, ask the user to export the variables and restart the client,
+   or to configure external vault references manually. Agent mode must not prompt for secrets.
    Existing vault entries can be referenced explicitly with `--keyring provider/key-name`.
 7. Run offline diagnostics:
 
@@ -80,6 +80,7 @@ URLs or arguments. It rolls back all files from an invocation if any selected cl
 Interactive vault writes occur only after apply confirmation and participate in the same rollback.
 Existing SQLite state is not deleted.
 
-Use `mkr clients generic PROVIDER` for an unsupported client. Use `mkr uninstall --yes` to
-remove managed client entries; adding `--data` also removes configuration and state, and
-`--credentials` also removes explicitly managed vault entries.
+Use `mkr clients generic PROVIDER` for an unsupported client. Use `mkr update` (or `mkr upgrade`)
+to update through the active package manager. Use `mkr uninstall --yes` to remove managed client
+entries and the package; adding `--data` also removes configuration and state, and `--credentials`
+also removes explicitly managed vault entries. Add `--keep-package` for cleanup-only removal.

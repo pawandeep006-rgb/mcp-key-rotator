@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "path_variables": {
+    "~": "Current user's home directory",
+    "%APPDATA%": "Windows roaming application-data directory",
+    "$XDG_CONFIG_HOME": "Linux configuration directory, defaulting to ~/.config"
+  },
+  "clients": [
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "executables": ["claude"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.claude.json"],
+        "macos": ["~/.claude.json"],
+        "linux": ["~/.claude.json"]
+      },
+      "source": "https://code.claude.com/docs/en/mcp-quickstart"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "executables": ["cursor", "agent"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.cursor/mcp.json"],
+        "macos": ["~/.cursor/mcp.json"],
+        "linux": ["~/.cursor/mcp.json"]
+      },
+      "source": "https://cursor.com/docs/mcp"
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi Code CLI",
+      "executables": ["kimi"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "home_env": "KIMI_CODE_HOME",
+      "paths": {
+        "windows": ["~/.kimi-code/mcp.json", "~/.kimi/mcp.json"],
+        "macos": ["~/.kimi-code/mcp.json", "~/.kimi/mcp.json"],
+        "linux": ["~/.kimi-code/mcp.json", "~/.kimi/mcp.json"]
+      },
+      "source": "https://moonshotai.github.io/kimi-code/en/customization/mcp"
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot CLI",
+      "executables": ["copilot"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "home_env": "COPILOT_HOME",
+      "paths": {
+        "windows": ["~/.copilot/mcp-config.json"],
+        "macos": ["~/.copilot/mcp-config.json"],
+        "linux": ["~/.copilot/mcp-config.json"]
+      },
+      "source": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers"
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI Codex CLI",
+      "executables": ["codex"],
+      "format": "toml",
+      "servers_key": "mcp_servers",
+      "home_env": "CODEX_HOME",
+      "paths": {
+        "windows": ["~/.codex/config.toml"],
+        "macos": ["~/.codex/config.toml"],
+        "linux": ["~/.codex/config.toml"]
+      },
+      "source": "https://developers.openai.com/codex/mcp"
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "executables": ["gemini"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.gemini/settings.json"],
+        "macos": ["~/.gemini/settings.json"],
+        "linux": ["~/.gemini/settings.json"]
+      },
+      "source": "https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "executables": ["opencode"],
+      "format": "jsonc",
+      "servers_key": "mcp",
+      "config_env": "OPENCODE_CONFIG",
+      "paths": {
+        "windows": ["~/.config/opencode/opencode.json", "~/.config/opencode/opencode.jsonc"],
+        "macos": ["~/.config/opencode/opencode.json", "~/.config/opencode/opencode.jsonc"],
+        "linux": ["$XDG_CONFIG_HOME/opencode/opencode.json", "$XDG_CONFIG_HOME/opencode/opencode.jsonc"]
+      },
+      "source": "https://opencode.ai/docs/mcp-servers/"
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "executables": ["windsurf"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.codeium/windsurf/mcp_config.json"],
+        "macos": ["~/.codeium/windsurf/mcp_config.json"],
+        "linux": ["~/.codeium/windsurf/mcp_config.json"]
+      },
+      "source": "https://docs.windsurf.com/windsurf/cascade/mcp"
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "executables": ["cline"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": [
+          "~/.cline/data/settings/cline_mcp_settings.json",
+          "%APPDATA%/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+        ],
+        "macos": [
+          "~/.cline/data/settings/cline_mcp_settings.json",
+          "~/Library/Application Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+        ],
+        "linux": [
+          "~/.cline/data/settings/cline_mcp_settings.json",
+          "$XDG_CONFIG_HOME/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+        ]
+      },
+      "source": "https://docs.cline.bot/getting-started/config"
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code (editor-managed MCP)",
+      "executables": ["code"],
+      "format": "jsonc",
+      "servers_key": "servers",
+      "paths": {
+        "windows": [
+          "%APPDATA%/Code/User/mcp.json",
+          "%APPDATA%/Code - Insiders/User/mcp.json"
+        ],
+        "macos": [
+          "~/Library/Application Support/Code/User/mcp.json",
+          "~/Library/Application Support/Code - Insiders/User/mcp.json"
+        ],
+        "linux": [
+          "$XDG_CONFIG_HOME/Code/User/mcp.json",
+          "$XDG_CONFIG_HOME/Code - Insiders/User/mcp.json"
+        ]
+      },
+      "note": "Editor-managed Local harness configuration. New native Copilot configurations use the copilot entry.",
+      "source": "https://code.visualstudio.com/docs/copilot/reference/mcp-configuration"
+    },
+    {
+      "id": "continue",
+      "name": "Continue",
+      "executables": ["cn"],
+      "format": "yaml",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.continue/config.yaml"],
+        "macos": ["~/.continue/config.yaml"],
+        "linux": ["~/.continue/config.yaml"]
+      },
+      "source": "https://docs.continue.dev/customize/deep-dives/mcp"
+    },
+    {
+      "id": "zed",
+      "name": "Zed",
+      "executables": ["zed"],
+      "format": "jsonc",
+      "servers_key": "context_servers",
+      "paths": {
+        "windows": ["%APPDATA%/Zed/settings.json"],
+        "macos": ["~/.config/zed/settings.json"],
+        "linux": ["$XDG_CONFIG_HOME/zed/settings.json"]
+      },
+      "source": "https://zed.dev/docs/ai/mcp"
+    },
+    {
+      "id": "amazon-q",
+      "name": "Amazon Q Developer CLI",
+      "executables": ["q"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.aws/amazonq/mcp.json"],
+        "macos": ["~/.aws/amazonq/mcp.json"],
+        "linux": ["~/.aws/amazonq/mcp.json"]
+      },
+      "source": "https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/command-line-mcp-configuration.html"
+    },
+    {
+      "id": "augment",
+      "name": "Augment / Auggie CLI",
+      "executables": ["auggie"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.augment/settings.json"],
+        "macos": ["~/.augment/settings.json"],
+        "linux": ["~/.augment/settings.json"]
+      },
+      "source": "https://docs.augmentcode.com/cli/integrations"
+    },
+    {
+      "id": "warp",
+      "name": "Warp",
+      "executables": ["warp", "oz"],
+      "format": "json",
+      "servers_key": "mcpServers",
+      "paths": {
+        "windows": ["~/.warp/.mcp.json"],
+        "macos": ["~/.warp/.mcp.json"],
+        "linux": ["~/.warp/.mcp.json"]
+      },
+      "source": "https://docs.warp.dev/terminal/settings/file-locations/"
+    }
+  ]
+}

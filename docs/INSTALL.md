@@ -40,9 +40,11 @@ uv tool install mcp-key-rotator
 mkr setup
 ```
 
-The wizard asks for a provider and clients. It detects existing credential variable names,
-can store credentials with hidden input in the operating system credential vault, discovers
-an existing upstream MCP server when possible, and shows a change preview before applying.
+The wizard first asks which MCP clients to inspect. It checks those clients' installed or
+configured state, discovers enabled MCP servers with credential-like environment variables,
+headers, or arguments, and prints a manual command for each usable upstream. Discovery reads no
+built-in list of MCP services and never prints existing secret values. Review and run the commands
+yourself after exporting their example rotation-key variables; discovery itself changes no files.
 No YAML editing is required.
 
 If no existing upstream server is found, enter its normal launch command when prompted. MCP
@@ -79,26 +81,30 @@ macOS, and Linux. Environment-only mode remains suitable for CI and headless sys
 
 ## Upgrade and uninstall
 
+Update with the same package manager that installed MCP Key Rotator (`uv`, `pipx`, or `pip`):
+
 ```bash
-uv tool install --upgrade mcp-key-rotator
+mkr update
 mkr doctor
 ```
 
-Remove managed client entries without deleting health history:
+`mkr upgrade` is an alias for `mkr update`. To remove managed client entries and uninstall the
+application without deleting health history, run:
 
 ```bash
-mkr uninstall --yes
+mkr uninstall
 ```
 
-Also delete configuration and SQLite state:
+The command asks for confirmation. Use `mkr uninstall --yes` for automation. Add `--keep-package`
+to remove only the managed client entries. Also delete configuration and SQLite state with:
 
 ```bash
 mkr uninstall --yes --data
 ```
 
-Add `--credentials` only when the managed OS-vault entries should also be deleted. To remove
-the application itself, use `uv tool uninstall mcp-key-rotator` or
-`pipx uninstall mcp-key-rotator`.
+Add `--credentials` only when the managed OS-vault entries should also be deleted. On Windows,
+updates and package removal are scheduled in a detached process and finish shortly after `mkr`
+exits, because Windows cannot modify the running tool environment.
 
 ## Configuration and credential locations
 

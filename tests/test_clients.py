@@ -9,6 +9,8 @@ import tomllib
 import unittest
 from pathlib import Path
 
+import yaml
+
 from mcp_key_rotator.clients import (
     CLIENT_NAMES,
     ClientPlan,
@@ -65,8 +67,10 @@ class ClientTests(unittest.TestCase):
         expected = {
             "claude-code": (".claude.json", "stdio"),
             "claude-desktop": (".config/Claude/claude_desktop_config.json", None),
+            "copilot": (".copilot/mcp-config.json", None),
             "cursor": (".cursor/mcp.json", "stdio"),
             "gemini": (".gemini/settings.json", None),
+            "kimi": (".kimi-code/mcp.json", None),
         }
         for client, (relative, server_type) in expected.items():
             with self.subTest(client=client), tempfile.TemporaryDirectory() as directory:
@@ -179,6 +183,39 @@ class ClientTests(unittest.TestCase):
                 "args": ["run", "demo"],
                 "env": {"PUBLIC": "yes"},
             },
+        )
+
+    def test_vscode_uses_servers_key(self) -> None:
+        path = config_path("vscode", root=self.home, platform="linux")
+        self.write_json(path, {"servers": {"other": {"command": "other"}}})
+        apply_client(
+            plan_client("vscode", "rotated", command="mkr", root=self.home, platform="linux")
+        )
+        value = self.read_json(path)
+        self.assertEqual(value["servers"]["other"], {"command": "other"})
+        self.assertEqual(value["servers"]["rotated"]["command"], "mkr")
+
+    def test_continue_preserves_named_yaml_server_list(self) -> None:
+        path = config_path("continue", root=self.home)
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            yaml.safe_dump(
+                {
+                    "name": "Keep config",
+                    "mcpServers": [{"name": "other", "command": "other", "args": []}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        apply_client(
+            plan_client("continue", "rotated", command="mkr", args=["run", "demo"], root=self.home)
+        )
+        value = yaml.safe_load(path.read_text(encoding="utf-8"))
+        self.assertEqual(value["name"], "Keep config")
+        self.assertEqual(value["mcpServers"][0]["name"], "other")
+        self.assertEqual(
+            value["mcpServers"][1],
+            {"name": "rotated", "command": "mkr", "args": ["run", "demo"]},
         )
 
     def test_apply_is_idempotent_and_reusing_plan_is_safe(self) -> None:

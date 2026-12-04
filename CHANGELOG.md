@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+## 0.3.0 - 2026-12-05
+
+- Added `mkr update` / `mkr upgrade` for uv, pipx, and pip installations. Extended
+  `mkr uninstall` to remove the package after managed-entry cleanup, with interactive
+  confirmation, `--yes` for automation, and `--keep-package` for cleanup-only removal.
+- Added environment-free `mkr keys add PROVIDER [VALUE]` with automatic OS credential-vault
+  references, optional hidden input, and existing environment/keyring source compatibility.
+
 ## 0.2.0 - 2026-12-03
 
 Guided installation and native HTTP transport release.

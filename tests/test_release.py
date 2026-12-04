@@ -8,7 +8,7 @@ from scripts.verify_distributions import verify_distributions
 
 
 class DistributionGuardTests(unittest.TestCase):
-    version = "0.2.0"
+    version = "0.3.0"
     wheel = f"mcp_key_rotator-{version}-py3-none-any.whl"
     sdist = f"mcp_key_rotator-{version}.tar.gz"
 

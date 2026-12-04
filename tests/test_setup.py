@@ -326,6 +326,39 @@ class SetupTests(unittest.TestCase):
             read.assert_not_called()
             save.assert_not_called()
 
+    def test_generated_vault_reference_rolls_back_after_save(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "config.yaml"
+            request = self.request(root, apply=True, clients=("cursor",))
+            run_setup(request)
+            original = config.read_bytes()
+            vault = {"openrouter/key-3": "previous-vault-secret"}
+
+            def save(reference, value):
+                vault[reference] = value
+
+            with (
+                patch("mcp_key_rotator.setup.optional_keyring_secret", side_effect=vault.get),
+                patch("mcp_key_rotator.setup.save_keyring_secret", side_effect=save),
+                patch(
+                    "mcp_key_rotator.config.keyring_secret",
+                    side_effect=ConfigError("simulated reload failure"),
+                ),
+                self.assertRaisesRegex(ConfigError, "simulated reload failure"),
+            ):
+                add_key_reference(
+                    config,
+                    "openrouter",
+                    source="keyring",
+                    reference=None,
+                    name=None,
+                    environ=request.environ,
+                    keyring_value="replacement-vault-secret",
+                )
+            self.assertEqual(config.read_bytes(), original)
+            self.assertEqual(vault, {"openrouter/key-3": "previous-vault-secret"})
+
     @unittest.skipIf(os.name == "nt", "POSIX permission bits")
     def test_setup_and_rollback_preserve_existing_posix_modes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

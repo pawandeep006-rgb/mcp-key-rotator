@@ -1,7 +1,7 @@
 """Shared detect, plan, apply, verify, and rollback setup workflow.
 
-The interactive TUI and automation CLI both call this module.  It handles credential
-*references*, never credential values, and its reports are safe to serialize as JSON.
+The interactive TUI and automation CLI both call this module. Staged credential values are
+excluded from its reports, which are safe to serialize as JSON.
 """
 
 from __future__ import annotations
@@ -67,6 +67,8 @@ class SetupRequest:
     keyring_refs: tuple[str, ...] = ()
     keyring_values: Mapping[str, str] = field(default_factory=dict, repr=False)
     credential_env: str | None = None
+    credential_header: str | None = None
+    credential_scheme: str | None = None
     server_command: str | None = None
     server_args: tuple[str, ...] = ()
     server_url: str | None = None
@@ -260,16 +262,25 @@ def _candidate_entries(client: str, path: Path) -> list[tuple[str, dict[str, Any
         return []
     if original is None:
         return []
-    if client == "opencode":
-        mcp = document.get("mcp", {})
-        if not isinstance(mcp, dict):
-            return []
-        servers = mcp.get("servers", mcp)
-    else:
-        servers = document.get("mcp_servers" if client == "codex" else "mcpServers", {})
-    if not isinstance(servers, dict):
-        return []
-    return [(str(name), value) for name, value in servers.items() if isinstance(value, dict)]
+    from .client_catalog import catalog_client
+
+    key = (
+        "mcpServers"
+        if client in {"claude-desktop", "generic"}
+        else catalog_client(client).servers_key
+    )
+    servers = document.get(key, {})
+    if client == "opencode" and isinstance(servers, dict):
+        servers = servers.get("servers", servers)
+    if isinstance(servers, dict):
+        return [(str(name), value) for name, value in servers.items() if isinstance(value, dict)]
+    if isinstance(servers, list):
+        return [
+            (entry["name"], entry)
+            for entry in servers
+            if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+        ]
+    return []
 
 
 def discover_upstream(
@@ -356,7 +367,7 @@ def add_key_reference(
     provider: str,
     *,
     source: str,
-    reference: str,
+    reference: str | None,
     name: str | None,
     environ: Mapping[str, str],
     keyring_value: str | None = None,
@@ -365,10 +376,12 @@ def add_key_reference(
 
     if source not in {"env", "keyring"}:
         raise SetupError("credential source must be env or keyring")
-    if source == "env" and not _ENV_NAME.fullmatch(reference):
+    if source == "env" and (reference is None or not _ENV_NAME.fullmatch(reference)):
         raise SetupError("invalid credential environment variable name")
-    if not reference or "\x00" in reference:
+    if reference is not None and (not reference or "\x00" in reference):
         raise SetupError("credential reference cannot be empty or contain NUL")
+    if reference is None and (source != "keyring" or keyring_value is None):
+        raise SetupError("credential reference is required without a staged vault value")
     document, original, _ = _existing_document(path)
     if original is None:
         raise SetupError("run 'mkr setup' before adding keys")
@@ -382,6 +395,8 @@ def add_key_reference(
     _validate_provider(key_name)
     if any(isinstance(key, dict) and key.get("name") == key_name for key in keys):
         raise SetupError(f"key '{key_name}' already exists for provider '{provider}'")
+    if reference is None:
+        reference = f"{provider}/{key_name}"
     keys.append({"name": key_name, source: reference})
     encoded = yaml.safe_dump(document, sort_keys=False, allow_unicode=True).encode("utf-8")
     try:
@@ -578,6 +593,14 @@ def run_setup(request: SetupRequest) -> tuple[SetupReport, list[ClientPlan]]:
         return report, []
     if request.credential_env or provider in CREDENTIAL_ENV or "credential_env" not in new_provider:
         new_provider["credential_env"] = request.credential_env or CREDENTIAL_ENV[provider]
+    if request.credential_header is not None or request.credential_scheme is not None:
+        if server.get("transport", "stdio") == "stdio":
+            raise SetupError("HTTP credential headers require an upstream HTTP URL")
+        new_provider["server"] = dict(server)
+        if request.credential_header is not None:
+            new_provider["server"]["credential_header"] = request.credential_header
+        if request.credential_scheme is not None:
+            new_provider["server"]["credential_scheme"] = request.credential_scheme
     if request.strategy != "round_robin" or "strategy" in existing:
         new_provider["strategy"] = request.strategy
     document = dict(document)

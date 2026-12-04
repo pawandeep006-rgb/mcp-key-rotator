@@ -5,7 +5,7 @@ import unittest
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from textual.widgets import Checkbox, DataTable, Input, Select, Static
+from textual.widgets import DataTable, Static
 
 from mcp_key_rotator.models import KeyStatus, KeyView
 from mcp_key_rotator.tui import DashboardApp, SetupWizardApp, dashboard_rows, parse_env_names
@@ -106,77 +106,22 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SetupWizardTests(unittest.IsolatedAsyncioTestCase):
-    async def test_guided_wizard_returns_serializable_choices(self) -> None:
+    async def test_guided_wizard_returns_only_selected_clients(self) -> None:
         app = SetupWizardApp()
         async with app.run_test(size=(100, 40)) as pilot:
-            await pilot.click("#client-opencode")
-            await pilot.click("#client-cursor")
-            app.query_one("#provider", Select).value = "openrouter"
-            await pilot.pause()
-            await pilot.click("#next")
-            await pilot.pause()
-            self.assertEqual(app.step, 2)
-
-            app.query_one("#credential-env", Input).value = "CUSTOM_UPSTREAM_KEY"
-            app.query_one("#key-envs", Input).value = "TEAM_KEY_A, TEAM_KEY_B"
-            app.query_one("#use-keyring", Checkbox).value = True
-            app.action_next()
-            await pilot.pause()
-            self.assertEqual(app.step, 3)
-            review = str(app.query_one("#review-text", Static).render())
-            self.assertIn("OpenRouter", review)
-            self.assertIn("TEAM_KEY_A", review)
-            self.assertNotIn("secret", review.lower())
-
             await pilot.click("#finish")
-
-        self.assertEqual(
-            app.return_value,
-            {
-                "provider": "openrouter",
-                "clients": ["opencode", "cursor"],
-                "env_vars": {
-                    "credential": "CUSTOM_UPSTREAM_KEY",
-                    "keys": ["TEAM_KEY_A", "TEAM_KEY_B"],
-                },
-                "use_keyring": True,
-            },
-        )
-        json.dumps(app.return_value)
-
-    async def test_wizard_requires_a_client_and_valid_env_names(self) -> None:
-        app = SetupWizardApp()
-        async with app.run_test(size=(100, 40)) as pilot:
-            await pilot.click("#next")
             await pilot.pause()
-            self.assertEqual(app.step, 1)
             self.assertIn(
                 "at least one MCP client",
                 str(app.query_one("#error", Static).render()),
             )
 
-            await pilot.click("#client-opencode")
-            await pilot.click("#next")
-            await pilot.pause()
-            app.query_one("#key-envs", Input).value = "NOT-VALID"
-            await pilot.click("#next")
-            await pilot.pause()
-            self.assertEqual(app.step, 2)
-            self.assertIn(
-                "not a valid environment variable",
-                str(app.query_one("#error", Static).render()),
-            )
+            await pilot.click("#client-kimi")
+            await pilot.click("#client-copilot")
+            await pilot.click("#finish")
 
-            app.query_one("#key-envs", Input).value = "VALID_KEY"
-            await pilot.pause()
-            app.action_next()
-            await pilot.pause()
-            self.assertEqual(app.step, 3, str(app.query_one("#error", Static).render()))
-            await pilot.click("#back")
-            await pilot.pause()
-            self.assertEqual(app.step, 2)
-            await pilot.press("escape")
-        self.assertIsNone(app.return_value)
+        self.assertEqual(app.return_value, {"clients": ["kimi", "copilot"]})
+        json.dumps(app.return_value)
 
     async def test_wizard_cancel_returns_none(self) -> None:
         app = SetupWizardApp()

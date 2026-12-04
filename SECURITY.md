@@ -18,8 +18,11 @@ suggested fix if known. Never attach a real API key or state dump containing pri
 ## Credential handling rules
 
 - Configuration accepts environment variable names or OS credential-vault references, never
-  literal key values. Do not put credentials in URLs, headers maps, command arguments, YAML,
-  client JSON/TOML/JSONC, issue reports, or AI chats.
+  literal key values. Do not put credentials in URLs, headers maps, YAML, client
+  JSON/TOML/JSONC, issue reports, or AI chats.
+- `mkr keys add PROVIDER VALUE` stores a command-line credential in the OS vault without writing
+  it to YAML. Command arguments may be retained in shell history or visible in process listings;
+  prefer `mkr keys add PROVIDER` for hidden input. Never pass real credentials through AI chats.
 - Interactive vault input is hidden. Agent mode never prompts for or prints credential values.
   Preview and cancellation do not modify the vault; apply snapshots prior entries and restores
   them, or removes newly created entries, if setup rolls back.

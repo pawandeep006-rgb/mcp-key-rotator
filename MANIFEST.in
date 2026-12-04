@@ -1,5 +1,6 @@
 include LICENSE README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md
 include mcp-key-rotator.example.yaml Dockerfile .dockerignore
+include src/mcp_key_rotator/mcp_clients.json
 recursive-include docs *.md
 recursive-include examples *.yaml
 recursive-include scripts *.py

@@ -9,8 +9,8 @@ legacy HTTP+SSE MCP servers**. One local session receives one credential and kee
 session's lifetime—no mid-session account changes and no automatic replay of tool calls.
 
 **v0.2.0** adds guided setup, AI-agent automation, an interactive dashboard, OS credential
-vault support, native HTTP transports, six client integrations, optional process-tree cleanup,
-and local structured telemetry.
+vault support, native HTTP transports, catalog-driven client integrations, optional process-tree
+cleanup, and local structured telemetry.
 
 ## Install in one prompt
 
@@ -29,7 +29,8 @@ mkr setup
 
 `uv` manages Python automatically. `pipx install mcp-key-rotator` and
 `python -m pip install mcp-key-rotator` are supported fallbacks. The guided wizard works on
-Windows, macOS, and Linux and does not require YAML editing.
+Windows, macOS, and Linux. It discovers credential-bearing MCP servers from the clients you
+select, then prints manual setup commands without collecting secrets or changing files.
 
 See the **[illustrated installation guide](docs/INSTALL.md)** for platform commands, credential
 vault setup, upgrades, and uninstall.
@@ -39,7 +40,7 @@ vault setup, upgrades, and uninstall.
 | Command | Purpose |
 | --- | --- |
 | `mkr` | Open the keyboard-accessible key-health dashboard. |
-| `mkr setup` | Guided setup with preview, backups, validation, and rollback. |
+| `mkr setup` | Select clients, discover configured MCP credentials, and print manual commands. |
 | `mkr setup --agent --apply --json` | Noninteractive AI-agent setup; no secret prompts. |
 | `mkr doctor [--json]` | Offline diagnostics and plain-language repair guidance. |
 | `mkr status [--json]` | Redacted key health, eligibility, counters, cooldowns, and resets. |
@@ -49,7 +50,9 @@ vault setup, upgrades, and uninstall.
 | `mkr check PROVIDER` | Explicit read-only quota probe where supported; never automatic. |
 | `mkr run PROVIDER` | Session-pinned stdio connector used by client registrations. |
 | `mkr serve PROVIDER` | Advanced authenticated loopback Streamable HTTP endpoint. |
-| `mkr uninstall --yes` | Remove managed client entries; data removal is separately explicit. |
+| `mkr update` / `mkr upgrade` | Update the package with the installer that manages it. |
+| `mkr uninstall` | Confirm and remove managed client entries and the package. |
+| `mkr uninstall --yes --data` | Noninteractive uninstall that also removes config and state. |
 
 ## Architecture
 
@@ -96,6 +99,27 @@ HTTP authorization. See [TRANSPORTS.md](docs/TRANSPORTS.md).
 Keys need **independent quota pools** for rotation to increase capacity. Multiple keys on one
 account may share credits or rate limits.
 
+### Add keys without environment variables
+
+Store a key directly in the OS credential vault; only its vault reference is added to YAML:
+
+```bash
+# Recommended: hidden input, with an optional friendly key name
+mkr keys add openrouter --name work
+
+# Convenience: pass the value directly
+mkr keys add openrouter ACTUAL_KEY --name work
+```
+
+Omit `--name` to generate names such as `key-2` and vault references such as
+`openrouter/key-2`. Direct command arguments may be saved in shell history or exposed in process
+listings, so hidden input is safer. Existing sources remain available:
+
+```bash
+mkr keys add openrouter --env OPENROUTER_KEY_2
+mkr keys add openrouter --keyring openrouter/secondary
+```
+
 ## Configuration v2
 
 A generated configuration can be as small as:
@@ -123,10 +147,10 @@ at tag `v0.1.0`.
 
 ## Client compatibility
 
-Automatic configuration is provided for **OpenCode, Claude Code, Claude Desktop, Codex CLI,
-Cursor, and Gemini CLI**. A generic JSON generator supports other clients. See the
-[compatibility matrix](docs/CLIENTS.md) for native paths, formats, and desktop validation
-boundaries.
+Automatic configuration supports **15 catalogued coding clients plus Claude Desktop**. The
+versioned catalog in `src/mcp_key_rotator/mcp_clients.json` records Windows, macOS, and Linux
+paths, formats, executables, and documentation sources. A generic JSON generator supports other
+clients. See the [compatibility matrix](docs/CLIENTS.md) for formats and validation boundaries.
 
 ## Health semantics
 

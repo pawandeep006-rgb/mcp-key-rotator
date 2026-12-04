@@ -5,22 +5,36 @@ provider named `rotated-PROVIDER`. Unrelated settings and MCP servers are preser
 backed up with timestamps, writes are atomic, concurrent edits are refused, and malformed files
 require manual repair rather than being overwritten.
 
-| Client | Native location and format | Automation |
-| --- | --- | --- |
-| OpenCode | `opencode.json` / `opencode.jsonc`; current `mcp.servers`, legacy direct `mcp` entries | Detect, add/update, validate, remove |
-| Claude Code | `~/.claude.json`; `mcpServers` | Detect, add/update, validate, remove |
-| Claude Desktop | Platform Claude configuration directory; `claude_desktop_config.json` | Detect, add/update, validate, remove |
-| Codex CLI | `~/.codex/config.toml` or `CODEX_HOME`; `mcp_servers` tables | Detect, add/update, validate, remove |
-| Cursor | `~/.cursor/mcp.json`; `mcpServers` | Detect, add/update, validate, remove |
-| Gemini CLI | `~/.gemini/settings.json`; `mcpServers` | Detect, add/update, validate, remove |
-| Other MCP clients | `mkr clients generic PROVIDER` | Portable JSON snippet |
+The packaged `src/mcp_key_rotator/mcp_clients.json` catalog is the source of truth for 15 coding
+clients. Each entry records its display name, executables, Windows/macOS/Linux user-level paths,
+format, server-map key, environment overrides, and official documentation URL. Current paths are
+listed before still-supported legacy alternatives.
 
-**Validation basis (2026-12-03):** configuration contract fixtures run on Windows, macOS, and
-Linux with Python 3.11–3.14. OpenCode's current native `mcp.servers` layout and Codex's
-`mcp_servers` TOML layout are covered explicitly. CI cannot launch every desktop client on every
-runner, and no universal client-version certification is claimed; desktop startup remains a
-release checklist item. Consult each client's current documentation for version-specific
-behavior and use `mkr clients generic PROVIDER` if its native schema differs.
+| Client | Format and server map |
+| --- | --- |
+| Amazon Q Developer CLI | JSON; `mcpServers` |
+| Augment / Auggie CLI | JSON; `mcpServers` |
+| Claude Code | JSON; `mcpServers` |
+| Cline | JSON; `mcpServers` |
+| Codex CLI | TOML; `mcp_servers` tables |
+| Continue | YAML; named `mcpServers` list |
+| Copilot CLI | JSON; `mcpServers` |
+| Cursor | JSON; `mcpServers` |
+| Gemini CLI | JSON; `mcpServers` |
+| Kimi Code CLI | JSON; `mcpServers` |
+| OpenCode | JSON/JSONC; current `mcp.servers`, legacy direct `mcp` entries |
+| VS Code editor-managed MCP | JSON/JSONC; `servers` |
+| Warp | JSON; `mcpServers` |
+| Windsurf | JSON; `mcpServers` |
+| Zed | JSON/JSONC; `context_servers` |
+| Claude Desktop (additional) | JSON; `mcpServers` |
+| Other MCP clients | `mkr clients generic PROVIDER` portable JSON |
+
+**Validation basis (2026-12-05):** configuration contract fixtures cover path expansion, secret-free
+discovery, and native writes. CI cannot launch every client on every runner, and no universal
+client-version certification is claimed; desktop startup remains a release checklist item.
+Consult each catalog entry's source for version-specific behavior and use
+`mkr clients generic PROVIDER` if its native schema differs.
 
 ## Commands
 

@@ -23,6 +23,25 @@ providers:
 Built-in provider names infer their adapter and upstream credential variable. Key names are
 `key-1`, `key-2`, and so on unless an optional `name` is supplied. Round-robin is the default.
 
+## Add keys
+
+An existing provider can accept a literal credential without requiring a per-key environment
+variable. MKR stores the value in the OS credential vault and writes only a generated reference:
+
+```bash
+mkr keys add openrouter ACTUAL_KEY --name work
+# Adds: {name: work, keyring: openrouter/work}
+```
+
+For safer hidden input, omit the value. An explicit name is optional in either form:
+
+```bash
+mkr keys add openrouter --name work
+```
+
+The direct form can expose the credential through shell history or process listings. Environment
+references and existing vault entries remain supported with `--env NAME` and `--keyring REFERENCE`.
+
 ## Generic stdio provider
 
 ```yaml
